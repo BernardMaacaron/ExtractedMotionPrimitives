@@ -22,10 +22,10 @@ raw = arm_gaze.load_recording('s1', 'initial_acquisition')  # native target/head
 ```bash
 python scripts/prepare_arm_gaze.py
 # Separate alternative measurement; never overwrite or silently mix collections:
-python scripts/prepare_arm_gaze.py --arm virtual --output collections/3D-ARM-Gaze/virtual-phase200-soc-v3
+python scripts/prepare_arm_gaze.py --arm virtual --output collections/3D-ARM-Gaze/virtual-phase200-v1
 ```
 
-The default output is `collections/3D-ARM-Gaze/custom-phase200-soc-v3/`. Like ReachGrasp it contains
+The default output is `collections/3D-ARM-Gaze/custom-phase200-v1/`. Like ReachGrasp it contains
 `manifest.json`, `movements.csv`, `native.npz`, and `phase.npz` (`q`, endpoint baseline `h`, residual `f`).
 It also contains every target's selection decision in `trial_audit.csv`, recording summaries in
 `recordings.csv`, and native target/head/end-effector/gaze arrays in `context/<subject>/<phase>.npz`.
@@ -89,11 +89,11 @@ python -m pytest -q tests
 ```
 
 The default source is the sibling `ReachGrasp/` directory; `--dataset-path` overrides it. The default
-output is `collections/ReachGrasp/vicon-phase200-soc-v3`. Existing output directories are rejected to
+output is `collections/ReachGrasp/vicon-phase200-v1`. Existing output directories are rejected to
 prevent overwriting a collection. Use `--samples N --output collections/ReachGrasp/<new-id>` to
 change the phase grid. The notebook reads saved collections and can run independently of preparation.
 
-The historical v1 exported cohort has **1,434 movements, 10 subjects, 16 action labels, and all 31 Vicon channels**.
+The previously exported cohort has **1,434 movements, 10 subjects, 16 action labels, and all 31 Vicon channels**.
 `sub-09/HC` is explicitly excluded because its movement samples contain non-finite values. There is
 no automatic exclusion, imputation, amplitude scaling, or near-zero clamping in the native export.
 The phase representation now applies the explicit preprocessing settings below. The command without `--exclude` fails on that recording. Exclusions are stored in the manifest.
@@ -136,8 +136,8 @@ AndyData retains its 1e-4 native-unit tolerance until its angular units are conf
 support its fixed smoothing window raises an error rather than silently changing the filter.
 The exact settings are recorded in each new collection manifest under `preprocessing.joint_preprocessing`.
 The phase grid retains both endpoints for decomposition, whereas SOCnet's simulation grid excludes
-its final endpoint. There is no readout scaling or extrapolation here. Historical collections and their existing results remain unchanged; the new defaults
-create separately identified v3 collections.
+its final endpoint. There is no readout scaling or extrapolation here. Existing output directories are rejected; preprocessing settings are recorded in the manifest.
+Use an explicit `--output` when preparing a separate collection.
 
 ### 3. Separate endpoints and observed shape
 
