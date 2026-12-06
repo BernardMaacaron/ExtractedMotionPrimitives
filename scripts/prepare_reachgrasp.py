@@ -42,7 +42,7 @@ def prepare(dataset_path, output, samples=200, exclude=()):
             if joints.columns.tolist() != joint_names or channels.name.tolist() != source_channel_names:
                 raise ValueError(f'Joint order mismatch: {subject}/{task}')
             q = joints.to_numpy(dtype=float)
-            phase_q.append(phase_normalize(time, q, samples))
+            phase_q.append(phase_normalize(time, q, samples, **preprocessing.PREPROCESSING["RandG"]))
             native_q.append(q)
             native_time.append(time)
             offsets.append(offsets[-1] + len(time))
@@ -73,8 +73,9 @@ def prepare(dataset_path, output, samples=200, exclude=()):
                     units='degrees', coordinates='ReachGrasp Vicon joint angles',
                     phase_samples=samples, trial_count=len(rows), movement_count=len(rows), excluded_recordings=list(exclude),
                     preprocessing=dict(segmentation='end_i:start_(i+1), stop exclusive; time starts at zero',
-                                       interpolation='linear in normalized recorded time, endpoints included',
-                                       smoothing=None, scaling=None, near_zero_clamping=False,
+                                       interpolation='cubic in normalized recorded time, endpoints included',
+                                       joint_preprocessing=preprocessing.PREPROCESSING["RandG"],
+                                       scaling=None, near_zero_clamping=False,
                                        endpoint_baseline='h(phi) = q_start + phi * (q_end - q_start)'),
                     arrays=dict(native='native.npz', phase='phase.npz'), metadata='movements.csv',
                     sources=sources, code_sha256={str(path): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -87,7 +88,7 @@ def prepare(dataset_path, output, samples=200, exclude=()):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dataset-path', type=Path, default=ROOT.parent / 'ReachGrasp')
-    parser.add_argument('--output', type=Path, default=ROOT / 'collections/ReachGrasp/vicon-phase200-v1')
+    parser.add_argument('--output', type=Path, default=ROOT / 'collections/ReachGrasp/vicon-phase200-soc-v2')
     parser.add_argument('--samples', type=int, default=200)
     parser.add_argument('--exclude', action='append', default=[], help='Explicit subject/task exclusion.')
     args = parser.parse_args()

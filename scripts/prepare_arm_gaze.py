@@ -59,7 +59,7 @@ def prepare(dataset_path, output, samples=200, arm='custom', subjects=None,
             time = part['timestamp'] - part['timestamp'][0]
             raw_q = arm_gaze.joint_angles(part, arm)
             q = np.unwrap(raw_q, axis=0)
-            phase_q.append(phase_normalize(time, q, samples))
+            phase_q.append(phase_normalize(time, q, samples, **preprocessing.PREPROCESSING["3D-ARM-Gaze"]))
             native_q.append(q)
             native_time.append(time)
             offsets.append(offsets[-1] + len(time))
@@ -145,7 +145,8 @@ def prepare(dataset_path, output, samples=200, arm='custom', subjects=None,
             sample_exclusions='retained and flagged; target-level policy follows author analysis',
             paired_targets='both retained with original target IDs',
             interpolation='linear in normalized recorded time, endpoints included',
-            smoothing=None, scaling=None, angle_unwrapping='numpy.unwrap per trial, period 2*pi',
+            joint_preprocessing=preprocessing.PREPROCESSING["3D-ARM-Gaze"],
+            scaling=None, angle_unwrapping='numpy.unwrap per trial, period 2*pi',
             endpoint_baseline='h(phi) = q_start + phi * (q_end - q_start)'),
         context=dict(
             files='context/<subject>/<condition>.npz', indexing='original source sample indices',
@@ -168,7 +169,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dataset-path', type=Path, default=ARM_GAZE_ROOT)
     parser.add_argument('--output', type=Path,
-                        default=PROJECT_ROOT / 'collections/3D-ARM-Gaze/custom-phase200-v1')
+                        default=PROJECT_ROOT / 'collections/3D-ARM-Gaze/custom-phase200-soc-v2')
     parser.add_argument('--samples', type=int, default=200)
     parser.add_argument('--arm', choices=('custom', 'virtual'), default='custom')
     parser.add_argument('--subjects', nargs='+', help='Optional explicit subject subset, e.g. s1 s2.')

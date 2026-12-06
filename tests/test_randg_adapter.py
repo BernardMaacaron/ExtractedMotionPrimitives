@@ -6,11 +6,11 @@ import pandas as pd
 import pytest
 
 from motion_primitives import randg
+from motion_primitives.preprocessing import phase_normalize
 from motion_primitives.randg import (
     ARM_7_JOINT_NAMES,
     get_available_tasks,
     get_repetition_count,
-    interpolate_joints,
     load_arm_joint_data,
 )
 
@@ -82,7 +82,7 @@ def test_arm_loading_uses_process_local_cache(tmp_path):
     assert second[0][2]["duration"] == pytest.approx(0.19)
 
 
-def test_interpolation_returns_simulation_grid(tmp_path):
+def test_interpolation_returns_phase_grid(tmp_path):
     dataset = make_dataset(tmp_path)
     repetitions = load_arm_joint_data(
         "sub-01", "Cyl", dataset_path=dataset,
@@ -91,10 +91,6 @@ def test_interpolation_returns_simulation_grid(tmp_path):
     time_values, joints, _ = repetitions[0]
     selected = joints.loc[:, ARM_7_JOINT_NAMES]
 
-    target, simulation_time, smoothed = interpolate_joints(
-        time_values, selected.values, len(ARM_7_JOINT_NAMES), 0.19, 0.01,
-        window_length=11
-    )
-    assert target.shape == (19, len(ARM_7_JOINT_NAMES))
-    assert simulation_time.shape == (19,)
-    assert smoothed.shape == selected.shape
+    target = phase_normalize(time_values, selected.values, 20,
+                             window_length=11, interpolation="cubic")
+    assert target.shape == (20, len(ARM_7_JOINT_NAMES))

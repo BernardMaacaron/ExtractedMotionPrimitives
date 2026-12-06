@@ -1,7 +1,7 @@
 # Extracted Motion Primitives
 
 SOC-independent dataset loading, preprocessing, and primitive extraction live here.
-ARC-IIT owns networks, readouts, gains, training, and analyses that compare against those artifacts.
+SOCnet owns networks, readouts, gains, training, and analyses that compare against those artifacts.
 Raw datasets stay in their original directories.
 
 ## 3D-ARM-Gaze (DBAS22)
@@ -22,10 +22,10 @@ raw = arm_gaze.load_recording('s1', 'initial_acquisition')  # native target/head
 ```bash
 python scripts/prepare_arm_gaze.py
 # Separate alternative measurement; never overwrite or silently mix collections:
-python scripts/prepare_arm_gaze.py --arm virtual --output collections/3D-ARM-Gaze/virtual-phase200-v1
+python scripts/prepare_arm_gaze.py --arm virtual --output collections/3D-ARM-Gaze/virtual-phase200-soc-v2
 ```
 
-The default output is `collections/3D-ARM-Gaze/custom-phase200-v1/`. Like ReachGrasp it contains
+The default output is `collections/3D-ARM-Gaze/custom-phase200-soc-v2/`. Like ReachGrasp it contains
 `manifest.json`, `movements.csv`, `native.npz`, and `phase.npz` (`q`, endpoint baseline `h`, residual `f`).
 It also contains every target's selection decision in `trial_audit.csv`, recording summaries in
 `recordings.csv`, and native target/head/end-effector/gaze arrays in `context/<subject>/<phase>.npz`.
@@ -36,7 +36,7 @@ Selection uses published target exclusions, removes pauses plus two samples and 
 intervals, and rejects interrupted/incomplete trials. Both repeated targets in the paired condition
 and unsuccessful trials remain. These are **target-presentation trials, including target holding**,
 not velocity-segmented reaches. Native timing is retained; phase interpolation is linear with no
-smoothing or scaling. The seven joint coordinates are not interchangeable with ReachGrasp's.
+smoothing or scaling, with low-amplitude suppression as specified below. The seven joint coordinates are not interchangeable with ReachGrasp's.
 
 Open `notebooks/00_3D_ARM_Gaze_Quality.ipynb` for selection, tracking, and gaze-quality checks.
 `notebooks/02_3D_ARM_Gaze_Preprocessing.ipynb` follows ReachGrasp's Phase 1 analysis: native versus
@@ -89,14 +89,14 @@ python -m pytest -q tests
 ```
 
 The default source is the sibling `ReachGrasp/` directory; `--dataset-path` overrides it. The default
-output is `collections/ReachGrasp/vicon-phase200-v1`. Existing output directories are rejected to
+output is `collections/ReachGrasp/vicon-phase200-soc-v2`. Existing output directories are rejected to
 prevent overwriting a collection. Use `--samples N --output collections/ReachGrasp/<new-id>` to
 change the phase grid. The notebook reads saved collections and can run independently of preparation.
 
-The exported cohort has **1,434 movements, 10 subjects, 16 action labels, and all 31 Vicon channels**.
+The historical v1 exported cohort has **1,434 movements, 10 subjects, 16 action labels, and all 31 Vicon channels**.
 `sub-09/HC` is explicitly excluded because its movement samples contain non-finite values. There is
-no automatic exclusion, imputation, smoothing, amplitude scaling, or near-zero clamping in this
-export. The command without `--exclude` fails on that recording. Exclusions are stored in the manifest.
+no automatic exclusion, imputation, amplitude scaling, or near-zero clamping in the native export.
+The phase representation now applies the explicit preprocessing settings below. The command without `--exclude` fails on that recording. Exclusions are stored in the manifest.
 The dataset's movement convention is the interval from one task's end to the next task's start,
 using stop-exclusive cuts; it is not the task execution interval. Source sample bounds are in each row.
 
@@ -118,12 +118,25 @@ at zero, its duration is `time[-1]-time[0]`, and source indices link back to rec
 ### 2. Construct a separate phase representation
 
 **What:** compare trajectories on a common phase grid while preserving native duration separately.
-**How:** set `phi=(t-t[0])/(t[-1]-t[0])`; linearly interpolate each channel to 200 evenly spaced
-points including both endpoints. **Reference:** standard linear interpolation, no specialist model.
-**Software:** `numpy.interp`. **Output:** `phase.npz:q` with shape `(movement, phase, joint)`.
-Phase normalization removes duration from the comparison; it does not change the native recordings.
-The older SOC interpolation helper still uses its original Savitzky–Golay/cubic procedure, now in
-`motion_primitives.randg`; the two operations remain scientifically distinct.
+**How:** apply the same native-sample smoothing and whole-channel amplitude suppression as SOCnet,
+then set `phi=(t-t[0])/(t[-1]-t[0])` and interpolate to 200 evenly spaced points including both endpoints.
+**Software:** SciPy Savitzky-Golay and interpolation. **Output:** `phase.npz:q` with shape
+`(movement, phase, joint)`. The native recordings in `native.npz` remain unchanged.
+
+| Dataset | Window (samples) | Polynomial | Peak-to-peak threshold (native units) | Interpolation |
+|---|---:|---:|---:|---|
+| ReachGrasp (RandG) | 51 | 3 | 1e-4 degrees | cubic |
+| KITMotions | 51 | 3 | 1.7453292519943296e-6 radians | cubic |
+| AndyData | 125 | 3 | 1e-4 native | cubic |
+| 3D-ARM-Gaze | none | — | 1.7453292519943296e-6 radians | linear |
+
+These reference settings in `motion_primitives.preprocessing.PREPROCESSING` mirror SOCnet's
+`DATASET_SPECS`. They are not empirically calibrated noise thresholds. A short trial that cannot
+support its fixed smoothing window raises an error rather than silently changing the filter.
+The exact settings are recorded in each new collection manifest under `preprocessing.joint_preprocessing`.
+The phase grid retains both endpoints for decomposition, whereas SOCnet's simulation grid excludes
+its final endpoint. There is no readout scaling or extrapolation here. Historical v1 collections
+and their existing results remain unchanged; the new defaults create separately identified v2 collections.
 
 ### 3. Separate endpoints and observed shape
 
@@ -147,8 +160,8 @@ reports descriptive coefficients, not significance tests. This step does not est
 ## More datasets and mixtures
 
 Every movement ID includes its dataset, e.g. `ReachGrasp/sub-01/Cyl/rep-00`. The table keeps dataset,
-subject, action, repetition, duration, and source recording separately. Existing KIT and Andy loaders
-were relocated here too; their new canonical exports have not been generated.
+subject, action, repetition, duration, and source recording separately. Existing KIT and Andy loaders and matching preprocessing settings are available here too;
+their canonical collection exporters have not been implemented.
 
 ```python
 from motion_primitives.preprocessing import load_collections
@@ -196,3 +209,10 @@ collection and cohort first. Its saved ordered split and the fitted models must
 remain paired for valid held-out evaluation. For collections without a `success`
 column, the notebooks normalize `VIEW='successful'` to `VIEW='all'` to avoid
 two names for the same trial cohort.
+
+
+### FADA on exported SOC targets
+
+To fit a cohort supplied by SOCnet's `export_fada_targets.py`, use
+`python scripts/run_fada_soc_targets.py st --input <export-directory> --output <result-directory> --samples <export-samples>`.
+The input already contains the selected readout-scaled, phase-aligned targets; do not preprocess or scale them again.

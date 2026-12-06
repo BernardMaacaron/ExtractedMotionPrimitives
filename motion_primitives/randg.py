@@ -1,4 +1,4 @@
-"""ReachGrasp dataset loading helpers used by SOC training code."""
+"""ReachGrasp dataset loading helpers for primitive extraction."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.interpolate import interp1d
-from scipy.signal import savgol_filter
 
 from reachgrasp.data_loading import (
     get_arm_joints,
@@ -98,7 +96,7 @@ def _load_arm_joint_data_cached(
     result = load_joint_angles_with_labels(
         subject, task, acquisition="vicon", base_path=dataset_root_str,
         split_repetitions=split_repetitions, extract_movements=extract_movements,
-        verbose=False)
+        clamp_near_zero=False, verbose=False)
     joint_groups = get_joint_groups()
 
     if return_all_joints:
@@ -160,29 +158,3 @@ def load_arm_joint_data(
         period_type = "movements" if extract_movements else "task execution periods"
         print(f"Split data into {len(result)} {period_type}")
     return result
-
-
-def interpolate_joints(
-    time_values, joint_data, numOutput, simTime, dt, window_length=51,
-    polyorder=3, noise_threshold=1e-4,
-):
-    joint_data_smooth = np.zeros_like(joint_data)
-    for idx in range(numOutput):
-        smoothed = savgol_filter(
-            joint_data[:, idx], window_length=window_length, polyorder=polyorder)
-        if np.max(smoothed) - np.min(smoothed) < noise_threshold:
-            smoothed.fill(np.mean(smoothed))
-        joint_data_smooth[:, idx] = smoothed
-
-    sim_time = np.arange(0, simTime, dt)
-    target_signal = np.zeros((len(sim_time), numOutput))
-    for idx in range(numOutput):
-        interp_func = interp1d(
-            time_values, joint_data_smooth[:, idx], kind="cubic",
-            fill_value="extrapolate")
-        target_signal[:, idx] = interp_func(sim_time)
-
-    if numOutput == 1:
-        target_signal = target_signal.flatten()
-
-    return target_signal, sim_time, joint_data_smooth

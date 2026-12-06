@@ -4,9 +4,28 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.interpolate import interp1d
+from scipy.signal import savgol_filter
 
 
-def phase_normalize(time, q, samples=200):
+# Match SOCnet's DATASET_SPECS in native units and samples.
+# These are reference settings, not empirically optimized noise estimates.
+PREPROCESSING = {
+    "RandG": dict(window_length=51, polyorder=3, noise_threshold=1e-4, interpolation="cubic"),
+    "KITMotions": dict(window_length=51, polyorder=3, noise_threshold=1.7453292519943296e-6, interpolation="cubic"),
+    "AndyData": dict(window_length=125, polyorder=3, noise_threshold=1e-4, interpolation="cubic"),
+    "3D-ARM-Gaze": dict(window_length=None, polyorder=3, noise_threshold=1.7453292519943296e-6, interpolation="linear"),
+}
+
+
+def phase_normalize(time, q, samples=200, *, window_length=None, polyorder=3,
+                    noise_threshold=None, interpolation="linear"):
+    """Preprocess physical trajectories and resample to a common phase grid.
+
+    Smoothing and amplitude suppression match SOCnet's interpolate_joints.
+    The phase grid includes both endpoints for endpoint decomposition.
+    Native trajectories are never modified or scaled.
+    """
     time, q = np.asarray(time, dtype=float), np.asarray(q, dtype=float)
     if time.ndim != 1 or q.ndim != 2 or len(time) != len(q) or len(time) < 2:
         raise ValueError('Expected time (T,) and q (T,D), with T >= 2.')
@@ -14,9 +33,16 @@ def phase_normalize(time, q, samples=200):
         raise ValueError('Trajectories must be finite and time strictly increasing.')
     if samples < 2:
         raise ValueError('At least two phase samples are required.')
+    q = q.copy()
+    if window_length is not None:
+        q = savgol_filter(q, window_length, polyorder, axis=0)
+    if noise_threshold is not None:
+        quiet = np.ptp(q, axis=0) < noise_threshold
+        q[:, quiet] = q[:, quiet].mean(axis=0)
+
     phase = (time - time[0]) / (time[-1] - time[0])
     grid = np.linspace(0, 1, samples)
-    return np.column_stack([np.interp(grid, phase, joint) for joint in q.T])
+    return interp1d(phase, q, kind=interpolation, axis=0, bounds_error=True)(grid)
 
 
 def endpoint_decomposition(q):
