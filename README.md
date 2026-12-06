@@ -22,10 +22,10 @@ raw = arm_gaze.load_recording('s1', 'initial_acquisition')  # native target/head
 ```bash
 python scripts/prepare_arm_gaze.py
 # Separate alternative measurement; never overwrite or silently mix collections:
-python scripts/prepare_arm_gaze.py --arm virtual --output collections/3D-ARM-Gaze/virtual-phase200-soc-v2
+python scripts/prepare_arm_gaze.py --arm virtual --output collections/3D-ARM-Gaze/virtual-phase200-soc-v3
 ```
 
-The default output is `collections/3D-ARM-Gaze/custom-phase200-soc-v2/`. Like ReachGrasp it contains
+The default output is `collections/3D-ARM-Gaze/custom-phase200-soc-v3/`. Like ReachGrasp it contains
 `manifest.json`, `movements.csv`, `native.npz`, and `phase.npz` (`q`, endpoint baseline `h`, residual `f`).
 It also contains every target's selection decision in `trial_audit.csv`, recording summaries in
 `recordings.csv`, and native target/head/end-effector/gaze arrays in `context/<subject>/<phase>.npz`.
@@ -89,7 +89,7 @@ python -m pytest -q tests
 ```
 
 The default source is the sibling `ReachGrasp/` directory; `--dataset-path` overrides it. The default
-output is `collections/ReachGrasp/vicon-phase200-soc-v2`. Existing output directories are rejected to
+output is `collections/ReachGrasp/vicon-phase200-soc-v3`. Existing output directories are rejected to
 prevent overwriting a collection. Use `--samples N --output collections/ReachGrasp/<new-id>` to
 change the phase grid. The notebook reads saved collections and can run independently of preparation.
 
@@ -125,18 +125,19 @@ then set `phi=(t-t[0])/(t[-1]-t[0])` and interpolate to 200 evenly spaced points
 
 | Dataset | Window (samples) | Polynomial | Peak-to-peak threshold (native units) | Interpolation |
 |---|---:|---:|---:|---|
-| ReachGrasp (RandG) | 51 | 3 | 1e-4 degrees | cubic |
-| KITMotions | 51 | 3 | 1.7453292519943296e-6 radians | cubic |
+| ReachGrasp (RandG) | 51 | 3 | 0.5 degrees | cubic |
+| KITMotions | 51 | 3 | 0.008726646259971648 radians | cubic |
 | AndyData | 125 | 3 | 1e-4 native | cubic |
-| 3D-ARM-Gaze | none | — | 1.7453292519943296e-6 radians | linear |
+| 3D-ARM-Gaze | none | — | 0.008726646259971648 radians | linear |
 
 These reference settings in `motion_primitives.preprocessing.PREPROCESSING` mirror SOCnet's
-`DATASET_SPECS`. They are not empirically calibrated noise thresholds. A short trial that cannot
+`DATASET_SPECS`. The 0.5-degree cutoff is a movement amplitude criterion, not a calibrated noise floor.
+AndyData retains its 1e-4 native-unit tolerance until its angular units are confirmed. A short trial that cannot
 support its fixed smoothing window raises an error rather than silently changing the filter.
 The exact settings are recorded in each new collection manifest under `preprocessing.joint_preprocessing`.
 The phase grid retains both endpoints for decomposition, whereas SOCnet's simulation grid excludes
-its final endpoint. There is no readout scaling or extrapolation here. Historical v1 collections
-and their existing results remain unchanged; the new defaults create separately identified v2 collections.
+its final endpoint. There is no readout scaling or extrapolation here. Historical collections and their existing results remain unchanged; the new defaults
+create separately identified v3 collections.
 
 ### 3. Separate endpoints and observed shape
 

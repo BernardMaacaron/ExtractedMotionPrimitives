@@ -112,3 +112,16 @@ def test_reference_preprocessing_matches_physical_interpolation(source):
     h, f = endpoint_decomposition(actual)
     np.testing.assert_allclose(h + f, actual)
     np.testing.assert_allclose(f[[0, -1]], 0.)
+
+
+@pytest.mark.parametrize("source, cutoff", [("RandG", .5), ("KITMotions", np.deg2rad(.5)), ("3D-ARM-Gaze", np.deg2rad(.5))])
+def test_phase_preprocessing_uses_physical_amplitude_cutoff(source, cutoff):
+    from motion_primitives.preprocessing import PREPROCESSING
+
+    settings = PREPROCESSING[source]
+    assert settings["noise_threshold"] == pytest.approx(cutoff)
+    time = np.linspace(0., 1., 251)
+    q = np.column_stack((2. + .8 * cutoff * time, 2. + 1.2 * cutoff * time))
+    actual = phase_normalize(time, q, 101, **settings)
+    np.testing.assert_allclose(actual[:, 0], q[:, 0].mean(), atol=1e-12)
+    np.testing.assert_allclose(actual[:, 1], 2. + 1.2 * cutoff * np.linspace(0., 1., 101), atol=1e-12)

@@ -9,12 +9,13 @@ from scipy.signal import savgol_filter
 
 
 # Match SOCnet's DATASET_SPECS in native units and samples.
-# These are reference settings, not empirically optimized noise estimates.
+# Suppress peak-to-peak excursions below 0.5 degrees in known angular units.
+# AndyData retains its numerical tolerance until its CSV units are confirmed.
 PREPROCESSING = {
-    "RandG": dict(window_length=51, polyorder=3, noise_threshold=1e-4, interpolation="cubic"),
-    "KITMotions": dict(window_length=51, polyorder=3, noise_threshold=1.7453292519943296e-6, interpolation="cubic"),
+    "RandG": dict(window_length=51, polyorder=3, noise_threshold=0.5, interpolation="cubic"),
+    "KITMotions": dict(window_length=51, polyorder=3, noise_threshold=0.008726646259971648, interpolation="cubic"),
     "AndyData": dict(window_length=125, polyorder=3, noise_threshold=1e-4, interpolation="cubic"),
-    "3D-ARM-Gaze": dict(window_length=None, polyorder=3, noise_threshold=1.7453292519943296e-6, interpolation="linear"),
+    "3D-ARM-Gaze": dict(window_length=None, polyorder=3, noise_threshold=0.008726646259971648, interpolation="linear"),
 }
 
 

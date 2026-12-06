@@ -88,7 +88,7 @@ def prepare(dataset_path, output, samples=200, exclude=()):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dataset-path', type=Path, default=ROOT.parent / 'ReachGrasp')
-    parser.add_argument('--output', type=Path, default=ROOT / 'collections/ReachGrasp/vicon-phase200-soc-v2')
+    parser.add_argument('--output', type=Path, default=ROOT / 'collections/ReachGrasp/vicon-phase200-soc-v3')
     parser.add_argument('--samples', type=int, default=200)
     parser.add_argument('--exclude', action='append', default=[], help='Explicit subject/task exclusion.')
     args = parser.parse_args()
