@@ -242,3 +242,7 @@ without smoothing or scaling it again. It explicitly uses the continuous-delay c
 not the primary integer-pursuit extraction workflow. Preserve it while comparing methods;
 retire it with the old solver only after its distinct scientific functionality has been reviewed.
 No SOCnet repository changes are part of this reconciliation.
+
+### Primary representation for SOC generation
+
+Use FADA on the full joint trajectories `q` as the primary source of SOC movement targets. Fit `f = q - h` on the same split for comparison, but do not treat its reconstruction with measured `h` as autonomous generation. The analysis and stability notebooks default to `q`; the residual remains selectable. Select a Q library only after inspecting validation reconstruction, repeatability and export-window diagnostics. No extraction settings or data are changed by this decision.
