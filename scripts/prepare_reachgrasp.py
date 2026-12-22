@@ -17,7 +17,8 @@ from motion_primitives.datasets import randg
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare(dataset_path, output, samples=200, exclude=()):
+def prepare(dataset_path, output, samples=200, exclude=(), *, soc_preprocessing=False):
+    settings = preprocessing.PREPROCESSING['RandG'] if soc_preprocessing else {}
     dataset_path, output = Path(dataset_path).resolve(), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
     pairs = [(subject, task) for subject in randg.get_available_subjects(dataset_path)
@@ -41,7 +42,7 @@ def prepare(dataset_path, output, samples=200, exclude=()):
             if joints.columns.tolist() != joint_names or channels.name.tolist() != source_channel_names:
                 raise ValueError(f'Joint order mismatch: {subject}/{task}')
             q = joints.to_numpy(dtype=float)
-            phase_q.append(phase_normalize(time, q, samples))
+            phase_q.append(phase_normalize(time, q, samples, **settings))
             native_q.append(q)
             native_time.append(time)
             offsets.append(offsets[-1] + len(time))
@@ -72,8 +73,9 @@ def prepare(dataset_path, output, samples=200, exclude=()):
                     units='degrees', coordinates='ReachGrasp Vicon joint angles',
                     phase_samples=samples, trial_count=len(rows), movement_count=len(rows), excluded_recordings=list(exclude),
                     preprocessing=dict(segmentation='end_i:start_(i+1), stop exclusive; time starts at zero',
-                                       interpolation='linear in normalized recorded time, endpoints included',
-                                       smoothing=None, scaling=None, near_zero_clamping=False,
+                                       interpolation=f"{settings.get('interpolation', 'linear')} in normalized recorded time, endpoints included",
+                                       smoothing=settings.get('window_length'), joint_preprocessing=settings,
+                                       scaling=None, near_zero_clamping=False,
                                        endpoint_baseline='h(phi) = q_start + phi * (q_end - q_start)'),
                     arrays=dict(native='native.npz', phase='phase.npz'), metadata='movements.csv',
                     sources=sources, code_sha256={str(path): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -87,8 +89,12 @@ def prepare(dataset_path, output, samples=200, exclude=()):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dataset-path', type=Path, default=ROOT.parent / 'ReachGrasp')
-    parser.add_argument('--output', type=Path, default=ROOT / 'collections/ReachGrasp/vicon-phase200-v1')
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--soc-preprocessing', action='store_true', help='Apply the shared physical preprocessing; native data remain unchanged.')
     parser.add_argument('--samples', type=int, default=200)
     parser.add_argument('--exclude', action='append', default=[], help='Explicit subject/task exclusion.')
     args = parser.parse_args()
-    prepare(args.dataset_path, args.output, args.samples, args.exclude)
+    suffix = 'soc-v3' if args.soc_preprocessing else 'v1'
+    output = args.output or ROOT / f'collections/ReachGrasp/vicon-phase{args.samples}-{suffix}'
+    prepare(args.dataset_path, output, args.samples, args.exclude,
+            soc_preprocessing=args.soc_preprocessing)

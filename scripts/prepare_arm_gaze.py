@@ -16,7 +16,8 @@ from motion_primitives.preprocessing import endpoint_decomposition, phase_normal
 
 
 def prepare(dataset_path, output, samples=200, arm='custom', subjects=None,
-            onset_fraction=0.05, onset_samples=3):
+            onset_fraction=0.05, onset_samples=3, *, soc_preprocessing=False):
+    settings = preprocessing.PREPROCESSING['3D-ARM-Gaze'] if soc_preprocessing else {}
     root, output = arm_gaze.data_root(dataset_path).resolve(), Path(output).resolve()
     if samples < 2:
         raise ValueError('At least two phase samples are required.')
@@ -60,7 +61,7 @@ def prepare(dataset_path, output, samples=200, arm='custom', subjects=None,
             time = part['timestamp'] - part['timestamp'][0]
             raw_q = arm_gaze.joint_angles(part, arm)
             q = np.unwrap(raw_q, axis=0)
-            phase_q.append(phase_normalize(time, q, samples))
+            phase_q.append(phase_normalize(time, q, samples, **settings))
             native_q.append(q)
             native_time.append(time)
             offsets.append(offsets[-1] + len(time))
@@ -146,7 +147,7 @@ def prepare(dataset_path, output, samples=200, arm='custom', subjects=None,
             sample_exclusions='retained and flagged; target-level policy follows author analysis',
             paired_targets='both retained with original target IDs',
             interpolation='linear in normalized recorded time, endpoints included',
-            smoothing=None, scaling=None, angle_unwrapping='numpy.unwrap per trial, period 2*pi',
+            smoothing=None, joint_preprocessing=settings, scaling=None, angle_unwrapping='numpy.unwrap per trial, period 2*pi',
             endpoint_baseline='h(phi) = q_start + phi * (q_end - q_start)'),
         context=dict(
             files='context/<subject>/<condition>.npz', indexing='original source sample indices',
@@ -168,13 +169,15 @@ def prepare(dataset_path, output, samples=200, arm='custom', subjects=None,
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dataset-path', type=Path, default=ARM_GAZE_ROOT)
-    parser.add_argument('--output', type=Path,
-                        default=PROJECT_ROOT / 'collections/3D-ARM-Gaze/custom-phase200-v1')
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--soc-preprocessing', action='store_true', help='Apply the shared physical preprocessing; native data remain unchanged.')
     parser.add_argument('--samples', type=int, default=200)
     parser.add_argument('--arm', choices=('custom', 'virtual'), default='custom')
     parser.add_argument('--subjects', nargs='+', help='Optional explicit subject subset, e.g. s1 s2.')
     parser.add_argument('--onset-fraction', type=float, default=0.05)
     parser.add_argument('--onset-samples', type=int, default=3)
     args = parser.parse_args()
-    prepare(args.dataset_path, args.output, args.samples, args.arm, args.subjects,
-            args.onset_fraction, args.onset_samples)
+    suffix = 'soc-v3' if args.soc_preprocessing else 'v1'
+    output = args.output or PROJECT_ROOT / f'collections/3D-ARM-Gaze/{args.arm}-phase{args.samples}-{suffix}'
+    prepare(args.dataset_path, output, args.samples, args.arm, args.subjects,
+            args.onset_fraction, args.onset_samples, soc_preprocessing=args.soc_preprocessing)

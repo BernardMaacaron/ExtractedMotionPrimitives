@@ -6,6 +6,10 @@ on:
       - 'src/motion_primitives/fada.py'
       - 'scripts/export_fada.py'
       - 'tests/test_fada*.py'
+      - 'tests/test_soc_target_fada.py'
+      - 'tests/test_physical_phase_preprocessing.py'
+      - 'scripts/run_fada_soc_targets.py'
+      - 'src/motion_primitives/preprocessing.py'
       - 'notebooks/2 - FADA/2a_FADA_Validation.ipynb'
       - '.github/workflows/fada-tests.yml'
   pull_request:
@@ -20,7 +24,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install numpy scipy scikit-learn pytest matplotlib pandas tqdm
       - name: Focused numerical tests
-        run: PYTHONPATH=src python -m pytest -q tests/test_fada.py tests/test_fada_export.py
+        run: PYTHONPATH=src python -m pytest -q tests/test_fada.py tests/test_fada_export.py tests/test_physical_phase_preprocessing.py tests/test_soc_target_fada.py
       - name: Synthetic validation
         env:
           PYTHONPATH: src

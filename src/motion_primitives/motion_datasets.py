@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.interpolate import interp1d
-from scipy.signal import savgol_filter
+from motion_primitives.preprocessing import PREPROCESSING, preprocess_joints
 
 from motion_primitives.datasets import andy_data, arm_gaze, kit_motions, randg
 from motion_primitives.paths import ANDY_DATA_ROOT, ARM_GAZE_ROOT, KIT_MOTIONS_ROOT
@@ -20,7 +20,7 @@ DATASET_SPECS = {
         "joint_names": randg.ARM_HAND_23_JOINT_NAMES,
         "units": "degrees",
         # Original 100 Hz reference: a 0.50 s cubic smoothing window.
-        "preprocessing": dict(window_length=51, polyorder=3, noise_threshold=0.5, interpolation="cubic"),
+        "preprocessing": PREPROCESSING["RandG"].copy(),
     },
     "KITMotions": {
         "module": kit_motions,
@@ -29,7 +29,7 @@ DATASET_SPECS = {
         "joint_names": kit_motions.KIT_RIGHT_ARM_7_JOINT_NAMES,
         "units": "radians",
         # Same native rate as RandG; express its threshold in radians.
-        "preprocessing": dict(window_length=51, polyorder=3, noise_threshold=0.008726646259971648, interpolation="cubic"),
+        "preprocessing": PREPROCESSING["KITMotions"].copy(),
     },
     "AndyData": {
         "module": andy_data,
@@ -38,7 +38,7 @@ DATASET_SPECS = {
         "joint_names": andy_data.ICUB_32_DOF_NAMES,
         "units": "unspecified",
         # 250 Hz: 125 samples span 0.496 s. Units unconfirmed; retain the native numerical tolerance.
-        "preprocessing": dict(window_length=125, polyorder=3, noise_threshold=1e-4, interpolation="cubic"),
+        "preprocessing": PREPROCESSING["AndyData"].copy(),
     },
     "3D-ARM-Gaze": {
         "module": arm_gaze,
@@ -47,7 +47,7 @@ DATASET_SPECS = {
         "joint_names": arm_gaze.ARM_7_JOINT_NAMES,
         "units": "radians",
         # Irregular timestamps: no sample-index filter or cubic overshoot across gaps.
-        "preprocessing": dict(window_length=None, polyorder=3, noise_threshold=0.008726646259971648, interpolation="linear"),
+        "preprocessing": PREPROCESSING["3D-ARM-Gaze"].copy(),
     },
 }
 
@@ -90,16 +90,8 @@ def interpolateJoints(time, joints, dt, *, window_length=None, polyorder=3,
     """
     time = np.asarray(time, dtype=float)
     time = time - time[0]
-    joints = np.asarray(joints, dtype=float).copy()
-
-    # Smooth in native sample time, before changing movement duration.
-    if window_length is not None:
-        joints = savgol_filter(joints, window_length, polyorder, axis=0)
-
-    # Suppress only channels with insignificant variation over the whole movement.
-    if noise_threshold is not None:
-        quiet = np.ptp(joints, axis=0) < noise_threshold
-        joints[:, quiet] = joints[:, quiet].mean(axis=0)
+    joints = preprocess_joints(joints, window_length=window_length, polyorder=polyorder,
+                               noise_threshold=noise_threshold)
 
     if phase_normalize_duration is not None:
         if not np.isfinite(phase_normalize_duration) or phase_normalize_duration <= 0:

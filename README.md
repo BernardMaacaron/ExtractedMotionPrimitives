@@ -1,7 +1,7 @@
 # Extracted Motion Primitives
 
 SOC-independent dataset loading, preprocessing, and primitive extraction live here.
-ARC-IIT owns networks, readouts, gains, training, and analyses that compare against those artifacts.
+SOCnet owns networks, readouts, gains, training, and analyses that compare against those artifacts.
 Raw datasets stay in their original directories.
 
 ## 3D-ARM-Gaze (DBAS22)
@@ -175,7 +175,7 @@ scientific operation. Preserve source dataset identity in splits; never split ra
 The FADA fitter is the existing Python implementation relocated from ARC-IIT, with its numerical
 algorithm preserved. It is **not** the authors' official MATLAB FADA-T release; see
 [Chiovetto et al. (2022)](https://pmc.ncbi.nlm.nih.gov/articles/PMC9510628/).
-Using official FADA-T as proposed in the plan remains a separate fitting step. No new FADA or SCA
+Exact FADA-T parity remains a non-blocking follow-up (issue #2). No new FADA or SCA
 cohort sweep is claimed by this migration.
 
 Riemannian extraction retains the original mass-metric/geodesic computation, smoothing, parameter
@@ -212,3 +212,33 @@ and relative reconstruction RMSE by split). The exporter applies the same determ
 records these diagnostics in the library manifest. Inspect them before selecting a library; no arbitrary
 cutoff is imposed. See [issue #2](https://github.com/BernardMaacaron/ExtractedMotionPrimitives/issues/2)
 for the unavailable FADA-T source and exact reproduction limitation.
+
+
+## Reconciled SOC-compatible experiments
+
+The independent EMP phase representation remains linear and unfiltered by default so that existing
+v1 collections and historical FADA results retain their meaning. To use the physical preprocessing
+settings shared with SOCnet, prepare a **separate** collection:
+
+```bash
+python scripts/prepare_reachgrasp.py --soc-preprocessing --exclude sub-09/HC
+python scripts/prepare_arm_gaze.py --soc-preprocessing
+```
+
+The optional mode uses the shared `PREPROCESSING` settings (51 native samples, polynomial order 3,
+cubic interpolation for ReachGrasp; no smoothing, linear interpolation for 3D-ARM-Gaze).
+Channels with peak-to-peak excursion below 0.5 degrees (or its radian equivalent) are replaced by
+their mean after smoothing. The native trajectories are unchanged. This is an amplitude criterion,
+not a calibrated noise floor. AndyData retains its native numerical threshold until units are known.
+The new collection IDs end in `soc-v3`; existing directories are never overwritten. The exact
+settings are recorded in each manifest. Select the intended collection explicitly in 2b.
+
+The independently migrated [common-base Riemannian notebook](<notebooks/4 - Riemannian/RiemannianCommonBase.ipynb>)
+uses the reorganized package and extraction paths. It requires RBDL and the extracted library;
+its default is a six-primitive smoke experiment, not a scientific result.
+
+The historical `scripts/run_fada_soc_targets.py` fits an already scaled cohort exported by SOCnet
+without smoothing or scaling it again. It explicitly uses the continuous-delay comparator and is
+not the primary integer-pursuit extraction workflow. Preserve it while comparing methods;
+retire it with the old solver only after its distinct scientific functionality has been reviewed.
+No SOCnet repository changes are part of this reconciliation.
