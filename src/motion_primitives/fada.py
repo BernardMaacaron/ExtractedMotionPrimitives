@@ -4,19 +4,21 @@ Paper: Chiovetto, Salatiello, d'Avella & Giese (2022), section 2.4,
 'Toward a unifying framework for the modeling and identification of motor
 primitives', Frontiers in Computational Neuroscience 16:926345.
 
-This is an independent Python implementation of the *published steps*, not a
-translation of the authors' MATLAB FADA-T toolbox. Specifically:
+Independent Python implementations sharing Fourier magnitude and phase fitting.
+The integer-shift variant follows the spatiotemporal delay/weight procedure
+in Chiovetto et al. (2016), arXiv:1603.06879, pp. 12–14, and the general
+framework in Chiovetto et al. (2022). MATLAB toolbox parity is unverified.
+Specifically:
   (1) NMF of Fourier powers (paper Eq. 10; NMF explicitly permitted), with
       one nonnegative squared mixing weight per trial and vector primitive;
   (2) nonlinear least-squares fits of Fourier *phases* while holding the
       magnitudes from (1) fixed (paper's phase step);
-  (3) nonlinear least-squares fits of weights and shifts holding sources fixed
-      (paper's weights/delays step);
+  (3) discrete matching pursuit followed by linear LS, or the historical
+      continuous-delay nonlinear least-squares variant;
   (4) repeat (2)-(3) until convergence.
 
-The paper doesn't prescribe numerical solver tolerances, padding, selected
-Fourier cutoff, restarts, or exact implementation of constrained Eq. (10).
-Those are explicitly documented implementation choices here. 'space_by_time'
+Padding, energy-based bandwidth selection, signed normalized pursuit and
+numerical tolerances are explicit implementation choices. 'space_by_time'
 requires a separately constrained version and is deliberately unsupported.
 
 Input spectra: [trial, joint, frequency] from rfft of *uncentered* signals.
@@ -30,6 +32,7 @@ from scipy.optimize import least_squares, linear_sum_assignment
 from sklearn.decomposition import NMF
 
 ALGORITHM = 'chiovetto2022_power_nmf_phase_nlls_weight_delay_nlls_v1'
+MATCHING_PURSUIT = 'chiovetto_st_matching_pursuit_signed_v1'
 
 
 def variance_captured(actual, fitted):
@@ -39,7 +42,21 @@ def variance_captured(actual, fitted):
                  np.sum((actual - actual.mean(axis=(0, 1), keepdims=True)) ** 2))
 
 
-def prepare_spectra(target, discovery, pad, energy=0.995, min_k=4, max_k=80):
+def reconstruction_metrics(actual, fitted):
+    """Physical RMSE and distinct pooled and trial-centered R² for [trial,time,joint]."""
+    actual, fitted = np.asarray(actual), np.asarray(fitted)
+    if actual.ndim != 3 or actual.shape != fitted.shape:
+        raise ValueError("Expected matching [trial,time,joint] trajectories")
+    error = np.sum((actual - fitted) ** 2)
+    pooled = np.sum((actual - actual.mean(axis=(0, 1), keepdims=True)) ** 2)
+    trial = np.sum((actual - actual.mean(axis=1, keepdims=True)) ** 2)
+    return dict(nmse=float(error / pooled) if pooled > 0 else np.nan,
+                variance_explained=float(1 - error / pooled) if pooled > 0 else np.nan,
+                trial_centered_r2=float(1 - error / trial) if trial > 0 else np.nan,
+                rmse=float(np.sqrt(error / actual.size)))
+
+
+def prepare_spectra(target, discovery, pad, energy=0.995, min_k=4, max_k=80, *, harmonics=None):
     """Zero-pad and truncate uncentered rFFT spectra; no hidden mean removal.
 
     Returns a zero mean for compatibility with callers expecting three outputs.
@@ -64,6 +81,10 @@ def prepare_spectra(target, discovery, pad, energy=0.995, min_k=4, max_k=80):
     cumulative = np.cumsum(power) / power.sum()
     k = int(np.clip(np.searchsorted(cumulative, energy), min_k,
                     min(max_k, (padded.shape[-1] - 1) // 2)))
+    if harmonics is not None:
+        k = int(harmonics)
+    if not 0 <= k <= (padded.shape[-1] - 1) // 2:
+        raise ValueError("Retain harmonics strictly below Nyquist")
     return spectrum[..., :k + 1], np.zeros(target.shape[-1]), cumulative
 
 
@@ -108,8 +129,11 @@ class FADA:
     batch_size: int = 512     # compatibility, unused
     power_steps: int = 500
     phase_steps: int = 40
+    algorithm: str = ALGORITHM
 
     def __post_init__(self):
+        if self.algorithm not in (ALGORITHM, MATCHING_PURSUIT):
+            raise ValueError(f'Unknown FADA algorithm: {self.algorithm}')
         if self.backend != 'scipy':
             raise ValueError('Paper-consistent nonlinear least squares currently uses backend="scipy" only')
         if not 0 <= self.k < (self.n_time + 1) // 2:
@@ -155,6 +179,8 @@ class FADA:
                                                             size=magnitude[..., 0].shape)
         delays = rng.uniform(-self.max_delay, self.max_delay,
                              size=(len(x), p)) if self.max_delay else np.zeros((len(x), p))
+        if self.algorithm == MATCHING_PURSUIT:
+            delays = rng.integers(0, self.n_time, size=(len(x), p))
         library = {'primitive_hat': primitive}
         return library, delays, coeff, magnitude
 
@@ -253,6 +279,36 @@ class FADA:
                                method='trf', max_nfev=self.delay_steps)
         return result.x[:p], result.x[p:]
 
+    def _matching_pursuit(self, target, primitive):
+        """Find one circular integer delay per primitive, then jointly fit signed weights.
+
+        Select the atom giving the largest reduction in squared residual, using
+        absolute correlation normalized by the atom norm. This is our explicit
+        signed kinematic adaptation of the published pursuit procedure.
+        """
+        p = len(primitive)
+        residual = target.copy()
+        norms = np.sqrt(np.sum(np.abs(primitive * self.weights) ** 2, axis=(1, 2))
+                        / self.n_time)
+        available = norms > 0
+        delays = np.zeros(p, dtype=int)
+        for _ in range(int(available.sum())):
+            cross = np.einsum('mf,pmf->pf', residual, primitive.conj())
+            corr = np.fft.irfft(cross, n=self.n_time, axis=-1)
+            scores = np.full_like(corr, -np.inf)
+            scores[available] = np.abs(corr[available]) / norms[available, None]
+            atom, shift = np.unravel_index(np.argmax(scores), scores.shape)
+            delays[atom] = shift
+            shifted = primitive[atom] * np.exp(-1j * shift * self.omega)
+            residual -= (corr[atom, shift] / norms[atom] ** 2) * shifted
+            available[atom] = False
+
+        shifted = primitive * np.exp(-1j * delays[:, None, None] * self.omega)
+        design = (shifted * self.weights).reshape(p, -1).T
+        design = np.concatenate((design.real, design.imag), axis=0)
+        weights = np.linalg.lstsq(design, _stack_complex(target * self.weights), rcond=None)[0]
+        return weights, delays
+
     def project(self, target, library, delays=None, coefficients=None):
         """Held-out trial projection, fixing all learned primitive Fourier values."""
         x = self._validate(target)
@@ -262,12 +318,17 @@ class FADA:
             delays = np.zeros((len(x), p))
         if coefficients is None:
             coefficients = np.zeros((len(x), p))
-        tasks = [(x[l], primitive, coefficients[l], delays[l]) for l in range(len(x))]
+        if self.algorithm == MATCHING_PURSUIT:
+            tasks = [(row, primitive) for row in x]
+            solve = self._matching_pursuit
+        else:
+            tasks = [(x[l], primitive, coefficients[l], delays[l]) for l in range(len(x))]
+            solve = self._fit_trial
         if self.workers == 1:
-            fit = list(map(lambda v: self._fit_trial(*v), tasks))
+            fit = list(map(lambda v: solve(*v), tasks))
         else:
             with ThreadPoolExecutor(max_workers=self.workers) as pool:
-                fit = list(pool.map(lambda v: self._fit_trial(*v), tasks))
+                fit = list(pool.map(lambda v: solve(*v), tasks))
         coef, tau = (np.stack(v) for v in zip(*fit))
         return coef, tau, reconstruct(library, coef, tau, self.omega)
 
@@ -308,7 +369,7 @@ class FADA:
                     break
             objective = history[-1]
             record = dict(library=library, coefficients=coefficients, delays=delays,
-                          objective=objective, history=np.array(history), algorithm=ALGORITHM,
+                          objective=objective, history=np.array(history), algorithm=self.algorithm,
                           magnitude_power_error=float(np.mean((np.abs(x) ** 2 -
                                  np.einsum('lp,pmf->lmf', coefficients ** 2,
                                             magnitude ** 2)) ** 2)))
