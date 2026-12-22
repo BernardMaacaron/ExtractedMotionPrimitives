@@ -246,3 +246,14 @@ No SOCnet repository changes are part of this reconciliation.
 ### Primary representation for SOC generation
 
 Use FADA on the full joint trajectories `q` as the primary source of SOC movement targets. Fit `f = q - h` on the same split for comparison, but do not treat its reconstruction with measured `h` as autonomous generation. The analysis and stability notebooks default to `q`; the residual remains selectable. Select a Q library only after inspecting validation reconstruction, repeatability and export-window diagnostics. No extraction settings or data are changed by this decision.
+
+### Accelerated extraction (CPU)
+
+Run `notebooks/2 - FADA/2b_FADA_Extraction_Accelerated.ipynb` as an alternative to 2b.
+It retains the original phase solver, NMF, data, K range and ten restart seeds, and batches
+integer matching pursuit while running six independent restarts in separate CPU processes
+(one BLAS thread each). Adjust `RESTART_JOBS` to control memory/CPU use. The first benchmark
+cell reports actual projection timing and numerical agreement on the discovery cohort.
+The run suffix is `-cpu-accelerated`; set `RUN = '2b_FADA_Extraction-' + MATCHING_PURSUIT + '-cpu-accelerated'`
+in 2c/2d to inspect it. Saved fit archives and the exporter retain the same format and algorithm ID.
+Joblib >= 1.4 is required for the progress-tracked parallel execution. GPU use is not required.

@@ -7,7 +7,7 @@ name = "extracted-motion-primitives"
 version = "0.1.0"
 description = "SOC-independent motion collections and primitive extraction"
 requires-python = ">=3.10"
-dependencies = ["numpy", "scipy", "pandas", "tqdm", "matplotlib", "scikit-learn", "reachgrasp"]
+dependencies = ["numpy", "scipy", "pandas", "tqdm", "matplotlib", "scikit-learn", "joblib>=1.4", "threadpoolctl", "reachgrasp"]
 
 [project.optional-dependencies]
 sca = ["torch", "sca @ git+https://github.com/glaserlab/sca.git@7f84a26e2f459e625f9bbaf8a00d8941b6b12be7"]
