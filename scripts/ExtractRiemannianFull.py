@@ -12,9 +12,9 @@ from typing import Any
 
 from tqdm.auto import tqdm
 
-from riemannian import extract_primitives, extract_reach_grasp_primitives
+from motion_primitives.riemannian import extract_primitives, extract_reach_grasp_primitives
 from motion_primitives.paths import PROJECT_ROOT
-from motion_primitives.randg import RandG_dir, get_available_subjects, get_available_tasks, get_repetition_count
+from motion_primitives.datasets.randg import RandG_dir, get_available_subjects, get_available_tasks, get_repetition_count
 
 
 @dataclass(frozen=True, slots=True)

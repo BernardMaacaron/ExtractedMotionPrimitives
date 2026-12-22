@@ -92,16 +92,16 @@ The eye validity flags were reconstructed by the authors after acquisition, not 
 
 ## Implementation and outputs
 
-- `motion_primitives/arm_gaze.py`: streaming JSON reader, subject/condition discovery, trial audit,
+- `src/motion_primitives/datasets/arm_gaze.py`: streaming JSON reader, subject/condition discovery, trial audit,
   seven-angle conversion, and ReachGrasp-compatible `(time, joints, info)` loading. The arm loader
   caches up to 64 recordings for repeated training calls; returned trajectories are read-only by convention.
 - `scripts/prepare_arm_gaze.py`: reproducible full-cohort export; refuses existing output directories.
 - `collections/3D-ARM-Gaze/custom-phase200-v1/`: the completed **1.74 GB** collection, with
   `native.npz`, `phase.npz`, `movements.csv`, `trial_audit.csv`, `recordings.csv`, 60 context NPZs,
   and a manifest containing source/code SHA-256 hashes, units, coordinates, and selection policy.
-- `notebooks/00_3D_ARM_Gaze_Quality.ipynb`: cohort selection, tracking annotations, gaze availability,
+- `notebooks/1 - Dataset Analysis/00_3D_ARM_Gaze_Quality.ipynb`: cohort selection, tracking annotations, gaze availability,
   and an example in native time. Existing quality outputs were moved under its matching results folder.
-- `notebooks/02_3D_ARM_Gaze_Preprocessing.ipynb`: the same Phase 1 representation analysis as
+- `notebooks/1 - Dataset Analysis/02_3D_ARM_Gaze_Preprocessing.ipynb`: the same Phase 1 representation analysis as
   ReachGrasp: native/phase timing, `q=h+f`, and endpoint distances versus whole-trajectory and residual
   distances, with Pearson/Spearman coefficients and density plots. Both notebooks independently read
   the canonical collection. Outputs belong to `notebooks/results/<notebook-stem>/<collection-id>/`.
@@ -111,9 +111,9 @@ The eye validity flags were reconstructed by the authors after acquisition, not 
   sources keep their existing interpolation. No SOC network/readout/gain was trained in this task.
 
 ```python
-from motion_primitives import arm_gaze
+from motion_primitives.datasets import arm_gaze
 
-trials = arm_gaze.load_arm_joint_data('s1', 'initial_acquisition')
+trials = arm_gaze.load_movements('s1', 'initial_acquisition')
 time, joints, info = trials[0]
 print(info['target_number'], joints.columns.tolist())
 ```

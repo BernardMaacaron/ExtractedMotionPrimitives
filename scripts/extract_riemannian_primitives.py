@@ -8,8 +8,8 @@ import numpy as np
 
 from motion_primitives.paths import PROJECT_ROOT
 
-from riemannian import extract_reach_grasp_primitives
-from motion_primitives.randg import RandG_dir
+from motion_primitives.riemannian import extract_reach_grasp_primitives
+from motion_primitives.datasets.randg import RandG_dir
 
 
 def parse_args() -> argparse.Namespace:

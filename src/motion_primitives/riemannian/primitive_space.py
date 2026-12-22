@@ -9,9 +9,9 @@ import numpy as np
 from scipy.spatial import cKDTree
 from tqdm.auto import tqdm
 
-from riemannian.geodesics import integrate_geodesic, log_map_shooting
-from riemannian.metric import Metric, norm
-from riemannian.transport import parallel_transport_along_polyline
+from motion_primitives.riemannian.geodesics import integrate_geodesic, log_map_shooting
+from motion_primitives.riemannian.metric import Metric, norm
+from motion_primitives.riemannian.transport import parallel_transport_along_polyline
 
 
 def load_extracted_primitives(root: str | Path) -> tuple[list[dict[str, Any]], np.ndarray, np.ndarray]:

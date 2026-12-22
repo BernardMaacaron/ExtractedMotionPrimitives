@@ -4,13 +4,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.signal import savgol_filter
 
-from motion_primitives import randg
-from motion_primitives.randg import (
+from motion_primitives.datasets import randg
+from motion_primitives.motion_datasets import interpolateJoints, loadMovement
+from motion_primitives.datasets.randg import (
     ARM_7_JOINT_NAMES,
     get_available_tasks,
     get_repetition_count,
-    interpolate_joints,
     load_arm_joint_data,
 )
 
@@ -84,17 +85,8 @@ def test_arm_loading_uses_process_local_cache(tmp_path):
 
 def test_interpolation_returns_simulation_grid(tmp_path):
     dataset = make_dataset(tmp_path)
-    repetitions = load_arm_joint_data(
-        "sub-01", "Cyl", dataset_path=dataset,
-        split_repetitions=True, verbose=False
-    )
-    time_values, joints, _ = repetitions[0]
+    time, joints, _ = loadMovement("RandG", "sub-01", "Cyl", datasetPath=dataset)
     selected = joints.loc[:, ARM_7_JOINT_NAMES]
-
-    target, simulation_time, smoothed = interpolate_joints(
-        time_values, selected.values, len(ARM_7_JOINT_NAMES), 0.19, 0.01,
-        window_length=11
-    )
+    target = interpolateJoints(time, selected.values, 0.01, window_length=11)
     assert target.shape == (19, len(ARM_7_JOINT_NAMES))
-    assert simulation_time.shape == (19,)
-    assert smoothed.shape == selected.shape
+    np.testing.assert_allclose(target, savgol_filter(selected.values, 11, 3, axis=0)[:-1])

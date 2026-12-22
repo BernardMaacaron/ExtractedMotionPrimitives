@@ -6,15 +6,15 @@ Raw datasets stay in their original directories.
 
 ## 3D-ARM-Gaze (DBAS22)
 
-`motion_primitives.arm_gaze` loads the sibling `3D-ARM-Gaze/` release. Its default is the
+`motion_primitives.datasets.arm_gaze` loads the sibling `3D-ARM-Gaze/` release. Its default is the
 authors' seven-angle **custom/displayed arm**, in radians. `arm='virtual'` selects the corrected
 sensor-derived arm instead; these are different measurements. Raw data remain untouched.
 
 ```python
-from motion_primitives import arm_gaze
+from motion_primitives.datasets import arm_gaze
 
 subjects = arm_gaze.get_available_subjects()
-trials = arm_gaze.load_arm_joint_data('s1', 'initial_acquisition')
+trials = arm_gaze.load_movements('s1', 'initial_acquisition')
 time, joints, info = trials[0]  # elapsed seconds, seven named angles, source target ID and bounds
 raw = arm_gaze.load_recording('s1', 'initial_acquisition')  # native target/head/gaze/arm channels
 ```
@@ -34,12 +34,12 @@ measurements are NaN with validity masks, and sample-level tracking annotations 
 
 Selection uses published target exclusions, removes pauses plus two samples and neutral-posture
 intervals, and rejects interrupted/incomplete trials. Both repeated targets in the paired condition
-and unsuccessful trials remain. These are **target-presentation trials, including target holding**,
-not velocity-segmented reaches. Native timing is retained; phase interpolation is linear with no
+and unsuccessful trials remain. Movement onset uses sustained hand speed. Successful reaches end at the first sample of the
+final target-entry interval; failures retain the presentation end. The source manifest records the bounds. Native timing is retained; phase interpolation is linear with no
 smoothing or scaling. The seven joint coordinates are not interchangeable with ReachGrasp's.
 
-Open `notebooks/00_3D_ARM_Gaze_Quality.ipynb` for selection, tracking, and gaze-quality checks.
-`notebooks/02_3D_ARM_Gaze_Preprocessing.ipynb` follows ReachGrasp's Phase 1 analysis: native versus
+Open `notebooks/1 - Dataset Analysis/00_3D_ARM_Gaze_Quality.ipynb` for selection, tracking, and gaze-quality checks.
+`notebooks/1 - Dataset Analysis/02_3D_ARM_Gaze_Preprocessing.ipynb` follows ReachGrasp's Phase 1 analysis: native versus
 phase timing, endpoint baseline and residual, and endpoint-distance associations with whole trajectories
 and residuals. Both read the canonical collection independently; neither runs the other notebook.
 Figures and tables go to `notebooks/results/<notebook-stem>/<collection-id>/`.
@@ -49,42 +49,44 @@ See [3D_ARM_Gaze.md](3D_ARM_Gaze.md) for the measured inventory and preprocessin
 
 ## Layout
 
-```text
-motion_primitives/                  dataset adapters, phase/endpoint tools, existing FADA fitter
-riemannian/                        existing mass-metric and geodesic extraction code
-scripts/prepare_reachgrasp.py       build a canonical collection directly from recordings
-scripts/*Riemannian*.py             existing Riemannian extraction entrypoints
-scripts/evaluate_riemPrim_params.py existing parameter evaluation
-notebooks/01_ReachGrasp_Preprocessing.ipynb
-notebooks/00_3D_ARM_Gaze_Quality.ipynb
-notebooks/02_3D_ARM_Gaze_Preprocessing.ipynb
-notebooks/reach_grasp_geodesics.ipynb
-notebooks/plot_riemPrim_nni_results.ipynb
-nni/                               Riemannian parameter search
-collections/<dataset-or-mixture>/<collection-id>/
-    manifest.json                  sources, hashes, units, coordinates, preprocessing, exclusions
-    movements.csv                  ordered dataset/subject/action/repetition identities
-    native.npz                     native variable-length trajectories and timestamps
-    phase.npz                      common-phase q, baseline h, residual f, endpoints
-results/<dataset-or-mixture>/<method>/<run-id>/
-    ...                            method-specific arrays, provenance, tables, figures
+- [Source](src/motion_primitives/): standalone dataset adapters, preprocessing, splitting and extraction.
+- [Dataset analysis](<notebooks/1 - Dataset Analysis/>): cohort quality, timing and endpoint diagnostics.
+- [FADA](<notebooks/2 - FADA/>): validate reconstruction, extract, inspect fits and evaluate stability.
+- [SCA](<notebooks/3 - SCA/>): independent extraction and analysis. Only this method needs the SCA extra.
+- [Riemannian](<notebooks/4 - Riemannian/>): geodesics and parameter search.
+- [Method comparison](<notebooks/5 - Method Comparison/>): historical joint discovery notebook with
+  its executed outputs. Use it for reference, not for new fits: its old cache checks are incomplete.
+- `collections/`: native and phase-aligned movement data, metadata and source manifests.
+- `notebooks/results/`: scientific fit archives, figures and tables.
+- [Primitive datasets](datasets/README.md): separate from the above; reserved for ARC-compatible exports.
+
+## Dataset interface
+
+EMP does not import ARC. Its [dataset interface](src/motion_primitives/motion_datasets.py) follows
+ARC-IIT revision `cfbaeb70` for RandG, KITMotions, AndyData and 3D-ARM-Gaze. Discover subjects, tasks
+and repetitions through each source module. A movement contains timestamps, named joints and metadata.
+
+```python
+from motion_primitives.motion_datasets import DATASET_SPECS, loadMovement, interpolateJoints
+
+spec = DATASET_SPECS["RandG"]
+time, joints, info = loadMovement("RandG", "sub-01", "Cyl", repetitionIndex=0)
+physical = interpolateJoints(time, joints[list(spec["joint_names"])], dt=0.01, **spec["preprocessing"])
 ```
 
-A collection describes the input cohort and preprocessing. A result run describes a method fitted or
-measured on that collection. Method runs should record the ordered input collection paths, their
-manifest hashes, selected joints, representation (`q` or `f`), whole-movement split, parameters,
-software version/code hashes, and seed. Use a new run ID when those choices change.
-For example, future FADA results belong in `results/ReachGrasp/fada-st/<run-id>/`; a mixed fit belongs
-in `results/<explicit-mixture-name>/fada-st/<run-id>/`. Dataset names alone never define a cohort.
+This example selects ARC's 23 channels and endpoint-exclusive time grid. It is **not** the existing
+31-channel, endpoint-inclusive FADA collection. Moving the code does not transform saved experiments.
 
 ## Install and run
 
-Use the existing scientific environment. No ARC-IIT import is needed here.
+Reinstall the editable package after moving to the src layout. The commands below assume
+the scientific dependencies are already installed. For SCA use `pip install -e '.[sca]'` with
+ReachGrasp available. The preparation command is for a **new** collection only.
 
 ```bash
 python -m pip install --no-deps --no-build-isolation -e ../ReachGrasp
 python -m pip install --no-deps --no-build-isolation -e .
-python scripts/prepare_reachgrasp.py --exclude sub-09/HC
+# python scripts/prepare_reachgrasp.py --exclude sub-09/HC
 python -m pytest -q tests
 ```
 
@@ -122,8 +124,7 @@ at zero, its duration is `time[-1]-time[0]`, and source indices link back to rec
 points including both endpoints. **Reference:** standard linear interpolation, no specialist model.
 **Software:** `numpy.interp`. **Output:** `phase.npz:q` with shape `(movement, phase, joint)`.
 Phase normalization removes duration from the comparison; it does not change the native recordings.
-The older SOC interpolation helper still uses its original Savitzky–Golay/cubic procedure, now in
-`motion_primitives.randg`; the two operations remain scientifically distinct.
+The ARC-style time grid in `motion_primitives.motion_datasets.interpolateJoints` is a separate operation.
 
 ### 3. Separate endpoints and observed shape
 
@@ -132,7 +133,7 @@ The older SOC interpolation helper still uses its original Savitzky–Golay/cubi
 **Reference:** the elementary/shape decomposition of Zhou, Gao & Asfour (2019),
 [Learning Via-Point Movement Primitives](https://h2t.iar.kit.edu/pdf/Zhou2019.pdf), as specified in the
 project plan. This is a direct observed residual, not a fitted VMP or discovered primitive.
-**Software:** NumPy. **Output:** `phase.npz:h`, `f`, `q_start`, and `q_goal`; `q = h + f`.
+**Software:** NumPy. **Output:** `phase.npz:h`, `f`, `q_start`, and `q_end`; `q = h + f`.
 A contextual target reconstructs `h + f`; the shape alone is not an absolute joint trajectory.
 
 ### 4. Diagnose endpoint dependence
@@ -151,9 +152,9 @@ subject, action, repetition, duration, and source recording separately. Existing
 were relocated here too; their new canonical exports have not been generated.
 
 ```python
-from motion_primitives.preprocessing import load_collections
+from motion_primitives.motion_datasets import loadCollections
 
-collection = load_collections([path_a, path_b], joint_names=common_ordered_joints)
+collection = loadCollections([path_a, path_b], joint_names=common_ordered_joints)
 Q, F = collection['q'], collection['f']
 metadata = collection['metadata']  # includes dataset and source collection for every movement
 ```
@@ -184,15 +185,15 @@ not fresh runs. The NNI bridge requires the existing `nni` environment. Run
 `python scripts/extract_riemannian_primitives.py --help` for the single-recording entrypoint.
 The full runner consumes explicit extraction parameters via `--params-file`.
 
-The old FADA runner and 7c1/7c2 result notebooks in ARC-IIT remain SOC-cohort controls: their input
-selection and scaling are owned by gain/readout manifests. They now import the external fitter.
-Likewise, `7f_KinematicSCAControl` and `RiemannianAnalysis` remain in ARC-IIT because they include
-SOC comparisons or gain geometry. Their old results are not silently relabelled as this unscaled
-31-channel collection. New SOC-independent scientific work and results belong here.
+## Using the reference and new fits
 
-The analysis notebooks `04_FADA_Analysis.ipynb` and `05_SCA_Analysis.ipynb` only
-inspect fitted artifacts: run `03_Primitive_Discovery.ipynb` for the selected
-collection and cohort first. Its saved ordered split and the fitted models must
-remain paired for valid held-out evaluation. For collections without a `success`
-column, the notebooks normalize `VIEW='successful'` to `VIEW='all'` to avoid
-two names for the same trial cohort.
+The analysis notebooks default to the saved `03_Primitive_Discovery` run. Its `successful` path
+matches the ARC notebooks: on ReachGrasp this keeps every trial because there is no success column.
+3D-ARM-Gaze uses only successful trials in that view. Do not rename either dataset or its split.
+
+For new research runs, select a collection and an unused run name in **2b** or **3a**. These
+notebooks create separate output directories and refuse to overwrite an existing run. Select the
+same run name, collection and view in the corresponding analysis notebook. **2a** checks the Fourier
+shift convention and reproduces the saved pooled score; **2d** distinguishes solver convergence
+from agreement across independently seeded fits. Neither establishes equivalence to FADA-T.
+The current solver estimates continuous delays by least squares, not Appendix A.4 matching pursuit.

@@ -1,4 +1,4 @@
-"""ReachGrasp dataset loading helpers used by SOC training code."""
+"""ReachGrasp Vicon recordings and movement repetitions."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.interpolate import interp1d
-from scipy.signal import savgol_filter
 
 from reachgrasp.data_loading import (
     get_arm_joints,
@@ -22,7 +20,7 @@ from reachgrasp.data_loading import (
     load_joint_angles_with_labels,
     load_time_cuts,
 )
-from motion_primitives.paths import REACHGRASP_ROOT
+from motion_primitives.paths import REACHGRASP_ROOT, resolve_dataset_root
 
 
 ARM_REGION_NAMES = ("Thorax_Left", "Thorax_Right", "Shoulder", "Elbow", "Wrist")
@@ -45,6 +43,7 @@ ARM_HAND_23_JOINT_NAMES = ARM_7_JOINT_NAMES + HAND_16_JOINT_NAMES
 
 
 def _default_randg_root() -> Path:
+    """Resolve the environment override or conventional ReachGrasp data directory."""
     environment_path = os.getenv("ARC_IIT_RANDG_DIR")
     if environment_path:
         return Path(environment_path).expanduser().resolve()
@@ -54,23 +53,18 @@ def _default_randg_root() -> Path:
 RandG_dir = os.fspath(_default_randg_root())
 
 
-def resolve_randg_root(dataset_path: str | os.PathLike[str] | None = None) -> Path:
-    dataset_root = Path(dataset_path or RandG_dir).expanduser().resolve()
-    if not dataset_root.is_dir():
-        raise FileNotFoundError(f"ReachGrasp dataset directory does not exist: {dataset_root}")
-    return dataset_root
-
-
 def get_available_subjects(dataset_path: str | os.PathLike[str] | None = None) -> list[str]:
-    dataset_root = resolve_randg_root(dataset_path)
+    """List subjects using the original ReachGrasp dataset index."""
+    dataset_root = resolve_dataset_root(dataset_path, RandG_dir)
     return reachgrasp_get_available_subjects(base_path=os.fspath(dataset_root))
 
 
 def get_available_tasks(
-    subject: str, modality: str = "motion",
-    dataset_path: str | os.PathLike[str] | None = None,
+    subject: str, dataset_path: str | os.PathLike[str] | None = None,
+    *, modality: str = "motion",
 ) -> list[str]:
-    dataset_root = resolve_randg_root(dataset_path)
+    """List tasks for the requested subject and recording modality."""
+    dataset_root = resolve_dataset_root(dataset_path, RandG_dir)
     return reachgrasp_get_available_tasks(
         str(subject), modality=modality, base_path=os.fspath(dataset_root))
 
@@ -79,7 +73,8 @@ def get_repetition_count(
     subject: str, task: str, dataset_path: str | os.PathLike[str] | None = None,
     extract_movements: bool = True,
 ) -> int:
-    dataset_root = resolve_randg_root(dataset_path)
+    """Count repetitions from the recorded segmentation time cuts."""
+    dataset_root = resolve_dataset_root(dataset_path, RandG_dir)
     time_cuts = get_task_time_cuts(
         load_time_cuts(os.fspath(dataset_root)), str(subject), str(task))
     if not time_cuts:
@@ -95,10 +90,11 @@ def _load_arm_joint_data_cached(
     subject: str, task: str, dataset_root_str: str, return_all_joints: bool,
     split_repetitions: bool, extract_movements: bool,
 ) -> tuple[np.ndarray, pd.DataFrame, dict[str, Any]] | list[tuple[np.ndarray, pd.DataFrame, dict[str, Any]]]:
+    """Cache Vicon joint trajectories and their metadata for repeated training loads."""
     result = load_joint_angles_with_labels(
         subject, task, acquisition="vicon", base_path=dataset_root_str,
         split_repetitions=split_repetitions, extract_movements=extract_movements,
-        verbose=False)
+        clamp_near_zero=False, verbose=False)
     joint_groups = get_joint_groups()
 
     if return_all_joints:
@@ -110,38 +106,23 @@ def _load_arm_joint_data_cached(
         selected_groups = {region: joint_groups[region] for region in selected_regions}
         selected_joint_names = get_arm_joints()
 
-    if isinstance(result, list):
-        repetitions = []
-        for time_values, joint_angles_full in result:
-            joint_angles = joint_angles_full
-            if selected_joint_names is not None:
-                joint_angles = joint_angles_full[selected_joint_names]
-            repetitions.append((time_values, joint_angles, {
-                "groups": selected_groups,
-                "regions": selected_regions,
-                "sampling_rate": 100,
-                "n_joints": len(joint_angles.columns),
-                "duration": float(time_values[-1]) if len(time_values) > 0 else 0.0,
-                "subject": subject,
-                "task": task,
-                "dataset_path": dataset_root_str,
-            }))
-        return repetitions
+    def with_metadata(time_values, joint_angles_full):
+        joint_angles = (joint_angles_full if selected_joint_names is None
+                        else joint_angles_full[selected_joint_names])
+        return time_values, joint_angles, {
+            "groups": selected_groups,
+            "regions": selected_regions,
+            "sampling_rate": 100,
+            "n_joints": len(joint_angles.columns),
+            "duration": float(time_values[-1]) if len(time_values) > 0 else 0.0,
+            "subject": subject,
+            "task": task,
+            "dataset_path": dataset_root_str,
+        }
 
-    time_values, joint_angles_full = result
-    joint_angles = joint_angles_full
-    if selected_joint_names is not None:
-        joint_angles = joint_angles_full[selected_joint_names]
-    return time_values, joint_angles, {
-        "groups": selected_groups,
-        "regions": selected_regions,
-        "sampling_rate": 100,
-        "n_joints": len(joint_angles.columns),
-        "duration": float(time_values[-1]) if len(time_values) > 0 else 0.0,
-        "subject": subject,
-        "task": task,
-        "dataset_path": dataset_root_str,
-    }
+    if isinstance(result, list):
+        return [with_metadata(time, joints) for time, joints in result]
+    return with_metadata(*result)
 
 
 def load_arm_joint_data(
@@ -150,7 +131,7 @@ def load_arm_joint_data(
     extract_movements: bool = True, verbose: bool = True,
 ) -> tuple[np.ndarray, pd.DataFrame, dict[str, Any]] | list[tuple[np.ndarray, pd.DataFrame, dict[str, Any]]]:
     """Load Vicon arm trajectories and attach the metadata used by SOC."""
-    dataset_root = resolve_randg_root(dataset_path)
+    dataset_root = resolve_dataset_root(dataset_path, RandG_dir)
     result = _load_arm_joint_data_cached(
         str(subject), str(task), os.fspath(dataset_root), bool(return_all_joints),
         bool(split_repetitions), bool(extract_movements))
@@ -162,27 +143,7 @@ def load_arm_joint_data(
     return result
 
 
-def interpolate_joints(
-    time_values, joint_data, numOutput, simTime, dt, window_length=51,
-    polyorder=3, noise_threshold=1e-4,
-):
-    joint_data_smooth = np.zeros_like(joint_data)
-    for idx in range(numOutput):
-        smoothed = savgol_filter(
-            joint_data[:, idx], window_length=window_length, polyorder=polyorder)
-        if np.max(smoothed) - np.min(smoothed) < noise_threshold:
-            smoothed.fill(np.mean(smoothed))
-        joint_data_smooth[:, idx] = smoothed
-
-    sim_time = np.arange(0, simTime, dt)
-    target_signal = np.zeros((len(sim_time), numOutput))
-    for idx in range(numOutput):
-        interp_func = interp1d(
-            time_values, joint_data_smooth[:, idx], kind="cubic",
-            fill_value="extrapolate")
-        target_signal[:, idx] = interp_func(sim_time)
-
-    if numOutput == 1:
-        target_signal = target_signal.flatten()
-
-    return target_signal, sim_time, joint_data_smooth
+def load_movements(subject, task, dataset_path=None):
+    """Load extracted Vicon movements with all recorded joint channels."""
+    return load_arm_joint_data(subject, task, dataset_path, return_all_joints=True,
+                               split_repetitions=True, extract_movements=True, verbose=False)

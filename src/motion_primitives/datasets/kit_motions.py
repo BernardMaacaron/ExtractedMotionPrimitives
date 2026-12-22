@@ -11,23 +11,16 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from motion_primitives.paths import KIT_MOTIONS_ROOT
+from motion_primitives.paths import KIT_MOTIONS_ROOT, resolve_dataset_root
 
 
 KIT_RIGHT_ARM_7_JOINT_NAMES = (
     "RSx_joint", "RSy_joint", "RSz_joint", "REx_joint", "REz_joint", "RWx_joint", "RWy_joint")
-KIT_MOTIONS_DIR = os.fspath(KIT_MOTIONS_ROOT)
 _TRIAL_NAME = re.compile(r"(?P<task>.+)_right_arm_(?P<repetition>\d+)$")
 
 
-def resolve_kit_motions_root(dataset_path: str | os.PathLike[str] | None = None) -> Path:
-    dataset_root = Path(dataset_path or KIT_MOTIONS_DIR).expanduser().resolve()
-    if not dataset_root.is_dir():
-        raise FileNotFoundError(f"KIT Motions dataset directory does not exist: {dataset_root}")
-    return dataset_root
-
-
 def _trial_records(dataset_root: Path) -> list[tuple[str, str, int, Path]]:
+    """Index XML movement files by subject, task and numerical repetition."""
     records = []
     for path in dataset_root.glob("files_motions_*/*.xml"):
         match = _TRIAL_NAME.fullmatch(path.stem)
@@ -39,23 +32,27 @@ def _trial_records(dataset_root: Path) -> list[tuple[str, str, int, Path]]:
 
 
 def get_available_subjects(dataset_path: str | os.PathLike[str] | None = None) -> list[str]:
-    return sorted({record[0] for record in _trial_records(resolve_kit_motions_root(dataset_path))})
+    """Return distinct subjects in the XML trial index."""
+    return sorted({record[0] for record in _trial_records(resolve_dataset_root(dataset_path, KIT_MOTIONS_ROOT))})
 
 
 def get_available_tasks(subject: str, dataset_path: str | os.PathLike[str] | None = None) -> list[str]:
-    records = _trial_records(resolve_kit_motions_root(dataset_path))
+    """Return the recorded task names for a selected subject."""
+    records = _trial_records(resolve_dataset_root(dataset_path, KIT_MOTIONS_ROOT))
     return sorted({task for record_subject, task, _, _ in records if record_subject == subject})
 
 
 def get_repetition_count(
     subject: str, task: str, dataset_path: str | os.PathLike[str] | None = None,
 ) -> int:
-    records = _trial_records(resolve_kit_motions_root(dataset_path))
+    """Count indexed XML trials for the selected subject and task."""
+    records = _trial_records(resolve_dataset_root(dataset_path, KIT_MOTIONS_ROOT))
     return sum(record_subject == subject and record_task == task
                for record_subject, record_task, _, _ in records)
 
 
 def _load_trial(path: Path, subject: str, task: str) -> tuple[np.ndarray, pd.DataFrame, dict[str, Any]]:
+    """Read native timestamps, joint positions and trial metadata from one XML movement."""
     root = ET.parse(path).getroot()
     motion = root.find("Motion")
     joint_names = [joint.attrib["name"] for joint in motion.findall("./JointOrder/Joint")]
@@ -76,15 +73,11 @@ def _load_trial(path: Path, subject: str, task: str) -> tuple[np.ndarray, pd.Dat
     }
 
 
-def load_arm_joint_data(
+def load_movements(
     subject: str, task: str, dataset_path: str | os.PathLike[str] | None = None,
-    return_all_joints: bool = False, split_repetitions: bool = True,
-    extract_movements: bool = True, verbose: bool = True,
 ) -> list[tuple[np.ndarray, pd.DataFrame, dict[str, Any]]]:
-    """Load the dataset's already-segmented XML movement trials."""
-    if not split_repetitions or not extract_movements:
-        raise ValueError("KIT Motions trials are stored as separate extracted movements.")
-    dataset_root = resolve_kit_motions_root(dataset_path)
+    """Load the already-segmented XML movements with all recorded joint channels."""
+    dataset_root = resolve_dataset_root(dataset_path, KIT_MOTIONS_ROOT)
     records = [record for record in _trial_records(dataset_root)
                if record[0] == subject and record[1] == task]
     if not records:
@@ -92,11 +85,6 @@ def load_arm_joint_data(
     repetitions = []
     for _, _, repetition, path in records:
         time_values, joint_angles, info = _load_trial(path, subject, task)
-        if not return_all_joints:
-            joint_angles = joint_angles[list(KIT_RIGHT_ARM_7_JOINT_NAMES)]
-            info["n_joints"] = len(joint_angles.columns)
         info["repetition"] = repetition
         repetitions.append((time_values, joint_angles, info))
-    if verbose:
-        print(f"Loaded {len(repetitions)} KIT Motions movements")
     return repetitions

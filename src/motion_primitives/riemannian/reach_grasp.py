@@ -8,9 +8,9 @@ from typing import Any
 
 import numpy as np
 
-from riemannian.extraction import extract_primitives
-from riemannian.metric import MassMetricModel
-from motion_primitives.randg import RIGHT_ARM_9_JOINT_NAMES, get_repetition_count, load_arm_joint_data
+from motion_primitives.riemannian.extraction import extract_primitives
+from motion_primitives.riemannian.metric import MassMetricModel
+from motion_primitives.datasets.randg import RIGHT_ARM_9_JOINT_NAMES, get_repetition_count, load_arm_joint_data
 
 
 def extract_reach_grasp_primitives(

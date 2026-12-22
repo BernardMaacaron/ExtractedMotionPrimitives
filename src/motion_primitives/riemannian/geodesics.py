@@ -4,7 +4,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import least_squares
 
-from riemannian.metric import Metric, geodesic_acceleration
+from motion_primitives.riemannian.metric import Metric, geodesic_acceleration
 
 
 def straight_line_path(q0: np.ndarray, q1: np.ndarray, samples: int) -> tuple[np.ndarray, np.ndarray]:

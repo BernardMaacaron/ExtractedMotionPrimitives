@@ -12,8 +12,8 @@ import numpy as np
 
 from motion_primitives.paths import PROJECT_ROOT
 
-from riemannian import MassMetricModel, extract_primitives
-from motion_primitives.randg import RIGHT_ARM_9_JOINT_NAMES, RandG_dir, load_arm_joint_data
+from motion_primitives.riemannian import MassMetricModel, extract_primitives
+from motion_primitives.datasets.randg import RIGHT_ARM_9_JOINT_NAMES, RandG_dir, load_arm_joint_data
 
 
 DEFAULT_SCORE_WEIGHTS = {

@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 from scipy.spatial.transform import Rotation
 
-from motion_primitives import arm_gaze
-from motion_primitives.preprocessing import load_collections
+from motion_primitives.datasets import arm_gaze
+from motion_primitives.motion_datasets import loadCollections
 
 
 def test_arm_gaze_loading_and_preprocessing(tmp_path):
@@ -64,31 +64,33 @@ def test_arm_gaze_loading_and_preprocessing(tmp_path):
     assert table.loc[2, 'exclusion_reason'] == 'author_excluded_target'
     assert table.loc[3, 'exclusion_reason'] == 'fewer_than_two_active_samples'
     assert table.loc[5, 'exclusion_reason'] == 'last_target'
-    repetitions = arm_gaze.load_arm_joint_data('s1', phase, tmp_path)
+    repetitions = arm_gaze.load_movements('s1', phase, tmp_path)
     assert [info['target_number'] for _, _, info in repetitions] == [1, 4]
     assert [info['validated'] for _, _, info in repetitions] == [True, False]
-    np.testing.assert_allclose(repetitions[0][0], np.arange(12) / 90)
-    np.testing.assert_allclose(repetitions[0][1], q[12:24], atol=1e-14)
+    # Target 1 enters the final red interval at index 20; target 4 times out.
+    assert repetitions[0][2]['arrival_index'] == 20
+    np.testing.assert_allclose(repetitions[0][0], np.arange(9) / 90)
+    np.testing.assert_allclose(repetitions[0][1], q[12:21], atol=1e-14)
     np.testing.assert_allclose(repetitions[1][1], q[48:60], atol=1e-14)
-    with pytest.raises(ValueError, match='continuous'):
-        arm_gaze.load_arm_joint_data('s1', phase, tmp_path, split_repetitions=False)
+    untrimmed = arm_gaze.load_movements('s1', phase, tmp_path, trim_movement=False)
+    np.testing.assert_allclose(untrimmed[0][1], q[12:24], atol=1e-14)
 
     script = Path(__file__).parents[1] / 'scripts/prepare_arm_gaze.py'
     spec = importlib.util.spec_from_file_location('prepare_arm_gaze', script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     output = module.prepare(tmp_path, tmp_path / 'collection', samples=5)
-    loaded = load_collections([output])
+    loaded = loadCollections([output])
     assert loaded['q'].shape == (2, 5, 7)
     assert not (output / 'views.npz').exists()
-    successful = load_collections([output], view='successful')
+    successful = loadCollections([output], view='successful')
     assert successful['metadata'].target_number.tolist() == [1]
     assert successful['q'].shape == (1, 5, 7)
-    np.testing.assert_allclose(loaded['q'][:, [0, -1]], q[[[12, 23], [48, 59]]], atol=1e-14)
+    np.testing.assert_allclose(loaded['q'][:, [0, -1]], q[[[12, 20], [48, 59]]], atol=1e-14)
     assert loaded['metadata'].target_number.tolist() == [1, 4]
     assert loaded['metadata'].angle_wrap_events.tolist() == [0, 1]
     with np.load(output / 'native.npz') as native:
-        np.testing.assert_array_equal(native['offsets'], [0, 12, 24])
+        np.testing.assert_array_equal(native['offsets'], [0, 9, 21])
     with np.load(output / f'context/s1/{phase}.npz') as context:
         assert np.isnan(context['leftEyeDirectionPosRefHead'][50]).all()
         assert np.isnan(context['gazeFocusPos'][50]).all()
@@ -116,11 +118,11 @@ def test_joint_loader_reads_hand_position_for_movement_trimming(monkeypatch, tmp
     monkeypatch.setattr(arm_gaze, 'trial_table', lambda *args: pd.DataFrame([dict(
         retained=True, source_start_index=0, source_stop_index=n, success=True,
         validation_index=8, target_number=0)]))
-    arm_gaze.load_arm_joint_data.cache_clear()
-    time, joints, info = arm_gaze.load_arm_joint_data('s1', arm_gaze.PHASES[0], tmp_path, arm=arm)[0]
+    arm_gaze.load_movements.cache_clear()
+    time, joints, info = arm_gaze.load_movements('s1', arm_gaze.PHASES[0], tmp_path, arm=arm)[0]
     np.testing.assert_array_equal(time, np.arange(7 - start))
     assert joints.shape == (7 - start, 7)
     assert info['peak_hand_speed'] == 1.0
     assert info['arrival_index'] == 6
     assert not info['onset_fallback']
-    arm_gaze.load_arm_joint_data.cache_clear()
+    arm_gaze.load_movements.cache_clear()

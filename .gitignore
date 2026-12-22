@@ -1,6 +1,7 @@
 # Project related files
 
 collections/
+/datasets/*/
 notebooks/results/
 riemannian_results/
 

@@ -32,11 +32,13 @@ def data_root(dataset_path=None):
 
 
 def get_available_subjects(dataset_path=None):
+    """List subject directories with release metadata in numerical subject order."""
     return sorted((p.parent.name for p in data_root(dataset_path).glob('s*/subj_info.json')),
                   key=lambda name: int(name[1:]))
 
 
 def get_available_tasks(subject, dataset_path=None):
+    """List recorded reaching phases available for the selected subject."""
     return [phase for phase in PHASES if (data_root(dataset_path) / subject / f'{phase}.json').is_file()]
 
 
@@ -190,23 +192,20 @@ def movement_bounds(data, row, arm='custom', onset_fraction=0.05, onset_samples=
                              arrival_index=arrival_index, onset_fallback=onset_fallback)
 
 def get_repetition_count(subject, task, dataset_path=None):
+    """Count retained target trials using the same exclusions as the trajectory reader."""
     data = load_recording(subject, task, dataset_path, fields=EVENT_FIELDS)
     return int(trial_table(data, subject, task, dataset_path).retained.sum())
 
 
 @lru_cache(maxsize=64)
-def load_arm_joint_data(subject, task, dataset_path=None, return_all_joints=True,
-                        split_repetitions=True, extract_movements=True, verbose=False, *, arm='custom',
-                        trim_movement=True, onset_fraction=0.05, onset_samples=3):
+def load_movements(subject, task, dataset_path=None, *, arm='custom',
+                   trim_movement=True, onset_fraction=0.05, onset_samples=3):
     """Return (elapsed seconds, seven-angle DataFrame, metadata) for each retained target.
 
-Repetition index is the retained trial's ordinal; target_number is the source ID.
-All seven channels are arm joints, so return_all_joints does not change the output.
+    Repetition index is the retained trial's ordinal; target_number is the source ID.
     Use load_recording for continuous raw data; gaps must not become one trajectory.
     Results are cached per recording for repeated SOC target loads; treat them as read-only.
-"""
-    if not split_repetitions or not extract_movements:
-        raise ValueError('Use load_recording for continuous 3D-ARM-Gaze data.')
+    """
     suffix = {'custom': 'Cust', 'virtual': 'Virt'}[arm]
     data = load_recording(subject, task, dataset_path, fields=(*EVENT_FIELDS, 'armRootQuat', f'endEff{suffix}Pos',
                           *(f'{joint}{suffix}Quat' for joint in ('shou', 'elb', 'wri'))))
@@ -228,6 +227,4 @@ All seven channels are arm joints, so return_all_joints does not change the outp
                     dataset_path=str(data_root(dataset_path)),
                     source_file=str(data_root(dataset_path) / subject / f'{task}.json'))
         repetitions.append((time, pd.DataFrame(q, columns=ARM_7_JOINT_NAMES), info))
-    if verbose:
-        print(f'Loaded {len(repetitions)} 3D-ARM-Gaze target trials: {subject}/{task}')
     return repetitions

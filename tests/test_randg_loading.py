@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from motion_primitives import randg
+from motion_primitives.datasets import randg
 
 
 def test_arm_hand_joint_definition_uses_dataset_hand_joints() -> None:

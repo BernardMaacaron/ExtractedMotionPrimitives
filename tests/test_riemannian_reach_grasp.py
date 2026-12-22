@@ -5,8 +5,8 @@ import json
 import numpy as np
 import pandas as pd
 
-from riemannian import reach_grasp
-from motion_primitives.randg import RIGHT_ARM_9_JOINT_NAMES
+from motion_primitives.riemannian import reach_grasp
+from motion_primitives.datasets.randg import RIGHT_ARM_9_JOINT_NAMES
 
 
 def primitive(index: int = 0) -> dict:

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from riemannian.metric import Metric, angle, norm
-from riemannian.transport import parallel_transport_along_polyline
+from motion_primitives.riemannian.metric import Metric, angle, norm
+from motion_primitives.riemannian.transport import parallel_transport_along_polyline
 
 
 def metric_speeds(q: np.ndarray, qdot: np.ndarray, G: Metric) -> np.ndarray:

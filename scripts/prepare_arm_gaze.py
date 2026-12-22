@@ -9,7 +9,8 @@ import numpy as np
 import pandas as pd
 from tqdm.auto import tqdm
 
-from motion_primitives import arm_gaze, preprocessing
+from motion_primitives import preprocessing
+from motion_primitives.datasets import arm_gaze
 from motion_primitives.paths import ARM_GAZE_ROOT, PROJECT_ROOT
 from motion_primitives.preprocessing import endpoint_decomposition, phase_normalize
 

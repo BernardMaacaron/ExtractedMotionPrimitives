@@ -5,7 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from motion_primitives.preprocessing import endpoint_decomposition, load_collections, phase_normalize
+from motion_primitives.preprocessing import endpoint_decomposition, phase_normalize
+from motion_primitives.motion_datasets import loadCollections
 
 
 def test_phase_and_endpoint_decomposition():
@@ -31,18 +32,20 @@ def test_mix_compatible_collections(tmp_path):
         (path / 'manifest.json').write_text(json.dumps(manifest))
         pd.DataFrame([dict(movement_id=f'{path.name}/s/reach/rep-00', dataset=path.name)]).to_csv(
             path / 'movements.csv', index=False)
-        np.savez(path / 'phase.npz', q=np.arange(6).reshape(1, 3, 2) + index,
+        q = np.arange(6).reshape(1, 3, 2) + index
+        h, f = endpoint_decomposition(q)
+        np.savez(path / 'phase.npz', q=q, h=h, f=f,
                  movement_ids=[f'{path.name}/s/reach/rep-00'])
-    mixed = load_collections(paths, joint_names=['y', 'x'])
+    mixed = loadCollections(paths, joint_names=['y', 'x'])
     assert mixed['metadata'].dataset.tolist() == ['A', 'B']
     np.testing.assert_array_equal(mixed['q'][0, 0], [1, 0])
     np.testing.assert_allclose(mixed['q'], mixed['h'] + mixed['f'])
     with pytest.raises(ValueError, match='more than one'):
-        load_collections([paths[0], paths[0]])
+        loadCollections([paths[0], paths[0]])
     manifest['units'] = 'radians'
     (paths[1] / 'manifest.json').write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match='Incompatible units'):
-        load_collections(paths)
+        loadCollections(paths)
 
 
 def test_successful_trial_selection_from_metadata(tmp_path):
@@ -58,12 +61,15 @@ def test_successful_trial_selection_from_metadata(tmp_path):
     ])
     metadata.to_csv(path / 'movements.csv', index=False)
     q = np.arange(9).reshape(3, 3, 1)
-    np.savez(path / 'phase.npz', q=q, trial_ids=metadata.trial_id.to_numpy(dtype=str))
+    q[:, 1] += 1
+    h, f = endpoint_decomposition(q)
+    np.savez(path / 'phase.npz', q=q, h=h, f=f, trial_ids=metadata.trial_id.to_numpy(dtype=str))
 
-    assert len(load_collections([path], view='all')['q']) == 3
-    loaded = load_collections([path], view='successful')
+    assert len(loadCollections([path], view='all')['q']) == 3
+    loaded = loadCollections([path], view='successful')
     assert loaded['metadata'].trial_id.tolist() == ['A/t0', 'A/t2']
     np.testing.assert_array_equal(loaded['q'], q[[0, 2]])
+    np.testing.assert_array_equal(loaded['f'], f[[0, 2]])
     np.testing.assert_array_equal(loaded['q_start'], q[[0, 2], 0])
     np.testing.assert_array_equal(loaded['q_end'], q[[0, 2], -1])
 
@@ -76,12 +82,12 @@ def test_successful_view_keeps_collections_without_success_flag(tmp_path):
     pd.DataFrame([dict(movement_id='ReachGrasp/a'), dict(movement_id='ReachGrasp/b')]).to_csv(
         path / 'movements.csv', index=False)
     q = np.arange(6).reshape(2, 3, 1)
-    np.savez(path / 'phase.npz', q=q, movement_ids=['ReachGrasp/a', 'ReachGrasp/b'])
+    np.savez(path / 'phase.npz', q=q, h=q, f=np.zeros_like(q), movement_ids=['ReachGrasp/a', 'ReachGrasp/b'])
 
-    loaded = load_collections([path], view='successful')
+    loaded = loadCollections([path], view='successful')
     np.testing.assert_array_equal(loaded['q'], q)
     assert loaded['metadata'].trial_id.tolist() == ['ReachGrasp/a', 'ReachGrasp/b']
     np.testing.assert_allclose(loaded['q'], loaded['h'] + loaded['f'])
 
     with pytest.raises(ValueError, match='view must be'):
-        load_collections([path], view='unknown')
+        loadCollections([path], view='unknown')

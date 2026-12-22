@@ -9,11 +9,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from motion_primitives.paths import ANDY_DATA_ROOT
+from motion_primitives.paths import ANDY_DATA_ROOT, resolve_dataset_root
 
 
 ANDY_SUBJECT = "iCub"
-ANDY_DATA_DIR = os.fspath(ANDY_DATA_ROOT)
 ANDY_SAMPLING_RATE = 250
 ICUB_32_DOF_NAMES = tuple(f"iCub_DOF_{index:02d}" for index in range(32))
 ICUB_POSITION_NAMES = (
@@ -27,29 +26,25 @@ _MODALITIES = {
 }
 
 
-def resolve_andy_data_root(dataset_path: str | os.PathLike[str] | None = None) -> Path:
-    dataset_root = Path(dataset_path or ANDY_DATA_DIR).expanduser().resolve()
-    if not dataset_root.is_dir():
-        raise FileNotFoundError(f"Andy dataset directory does not exist: {dataset_root}")
-    return dataset_root
-
-
 def get_available_subjects(dataset_path: str | os.PathLike[str] | None = None) -> list[str]:
-    resolve_andy_data_root(dataset_path)
+    """Return the single robot subject represented in the Andy dataset."""
+    resolve_dataset_root(dataset_path, ANDY_DATA_ROOT)
     return [ANDY_SUBJECT]
 
 
 def get_available_tasks(
     subject: str, dataset_path: str | os.PathLike[str] | None = None,
 ) -> list[str]:
+    """List the goal, obstacle and named multi-task recordings for the robot."""
     if subject != ANDY_SUBJECT:
         raise KeyError(f"Unknown Andy dataset subject: {subject}")
-    dataset_root = resolve_andy_data_root(dataset_path)
+    dataset_root = resolve_dataset_root(dataset_path, ANDY_DATA_ROOT)
     multiple_tasks = dataset_root / "datasetMultipleTasks"
     return ["Goals", "Obstacles", *sorted(path.name for path in multiple_tasks.iterdir() if path.is_dir())]
 
 
 def _task_directory(dataset_root: Path, task: str) -> Path:
+    """Resolve a task name to its directory of recorded trials."""
     if task in ("Goals", "Obstacles"):
         task_dir = dataset_root / f"dataset{task}"
     else:
@@ -60,6 +55,7 @@ def _task_directory(dataset_root: Path, task: str) -> Path:
 
 
 def _joint_trial_paths(dataset_root: Path, task: str) -> list[Path]:
+    """List joint CSV trials in numerical repetition order, excluding position files."""
     task_dir = _task_directory(dataset_root, task)
     return sorted(
         (path for path in task_dir.glob("*.csv") if path.stem.isdigit()),
@@ -69,23 +65,21 @@ def _joint_trial_paths(dataset_root: Path, task: str) -> list[Path]:
 def get_repetition_count(
     subject: str, task: str, dataset_path: str | os.PathLike[str] | None = None,
 ) -> int:
+    """Count recorded joint trajectories for the selected subject and task."""
     if subject != ANDY_SUBJECT:
         raise KeyError(f"Unknown Andy dataset subject: {subject}")
-    return len(_joint_trial_paths(resolve_andy_data_root(dataset_path), task))
+    return len(_joint_trial_paths(resolve_dataset_root(dataset_path, ANDY_DATA_ROOT), task))
 
 
-def load_trajectory_data(
-    subject: str, task: str, modality: str = "joints",
-    dataset_path: str | os.PathLike[str] | None = None, split_repetitions: bool = True,
-    extract_movements: bool = True, verbose: bool = True,
+def load_movements(
+    subject: str, task: str, dataset_path: str | os.PathLike[str] | None = None,
+    *, modality: str = "joints",
 ) -> list[tuple[np.ndarray, pd.DataFrame, dict[str, Any]]]:
     """Load the dataset's already-segmented CSV movement trials."""
     if subject != ANDY_SUBJECT:
         raise KeyError(f"Unknown Andy dataset subject: {subject}")
-    if not split_repetitions or not extract_movements:
-        raise ValueError("Andy trajectories are stored as separate extracted movements.")
     prefix, column_names = _MODALITIES[modality]
-    dataset_root = resolve_andy_data_root(dataset_path)
+    dataset_root = resolve_dataset_root(dataset_path, ANDY_DATA_ROOT)
     joint_paths = _joint_trial_paths(dataset_root, task)
     repetitions = []
     for joint_path in joint_paths:
@@ -104,6 +98,4 @@ def load_trajectory_data(
             "modality": modality,
             "units": "unspecified",
         }))
-    if verbose:
-        print(f"Loaded {len(repetitions)} Andy {modality} movements")
     return repetitions

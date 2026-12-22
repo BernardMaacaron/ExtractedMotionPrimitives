@@ -3,10 +3,10 @@ from __future__ import annotations
 import numpy as np
 from tqdm.auto import tqdm
 
-from riemannian.geodesics import log_map_shooting
-from riemannian.metric import Metric, norm, path_length
-from riemannian.preprocessing import smooth_and_differentiate
-from riemannian.segmentation import segment_riemannian
+from motion_primitives.riemannian.geodesics import log_map_shooting
+from motion_primitives.riemannian.metric import Metric, norm, path_length
+from motion_primitives.riemannian.preprocessing import smooth_and_differentiate
+from motion_primitives.riemannian.segmentation import segment_riemannian
 
 DEFAULT_RIEMPRIM_PARAMS = {
     "window_length": 31,

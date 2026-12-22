@@ -10,8 +10,12 @@ requires-python = ">=3.10"
 dependencies = ["numpy", "scipy", "pandas", "tqdm", "matplotlib", "scikit-learn", "reachgrasp"]
 
 [project.optional-dependencies]
-fada = ["torch"]
+sca = ["torch", "sca @ git+https://github.com/glaserlab/sca.git@7f84a26e2f459e625f9bbaf8a00d8941b6b12be7"]
 test = ["pytest"]
 
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
 [tool.setuptools.packages.find]
-include = ["motion_primitives*", "riemannian*"]
+where = ["src"]
+include = ["motion_primitives*"]

@@ -11,7 +11,8 @@ from tqdm.auto import tqdm
 
 from reachgrasp import data_loading
 from motion_primitives.preprocessing import endpoint_decomposition, phase_normalize
-from motion_primitives import preprocessing
+from motion_primitives import motion_datasets, preprocessing
+from motion_primitives.datasets import randg
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,8 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def prepare(dataset_path, output, samples=200, exclude=()):
     dataset_path, output = Path(dataset_path).resolve(), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    pairs = [(subject, task) for subject in data_loading.get_available_subjects(str(dataset_path))
-             for task in data_loading.get_available_tasks(subject, modality='motion', base_path=str(dataset_path))]
+    pairs = [(subject, task) for subject in randg.get_available_subjects(dataset_path)
+             for task in randg.get_available_tasks(subject, dataset_path)]
     rows, native_q, native_time, phase_q, offsets, sources = [], [], [], [], [0], []
     joint_names = None
     for subject, task in tqdm(pairs, desc='ReachGrasp recordings'):
@@ -31,11 +32,9 @@ def prepare(dataset_path, output, samples=200, exclude=()):
         channels = pd.read_csv(channel_path, sep='\t')
         if set(channels.units) != {'DEG'}:
             raise ValueError(f'Expected degree-valued joint angles: {channel_path}')
-        movements = data_loading.load_joint_angles_with_labels(
-            subject, task, base_path=str(dataset_path), split_repetitions=True,
-            extract_movements=True, clamp_near_zero=False, verbose=False)
+        movements = motion_datasets.loadMovements("RandG", subject, task, dataset_path)
         cuts = data_loading.get_task_time_cuts(data_loading.load_time_cuts(str(dataset_path)), subject, task)
-        for repetition, (time, joints) in enumerate(movements):
+        for repetition, (time, joints, _) in enumerate(movements):
             if joint_names is None:
                 joint_names = joints.columns.tolist()
                 source_channel_names = channels.name.tolist()
@@ -78,7 +77,8 @@ def prepare(dataset_path, output, samples=200, exclude=()):
                                        endpoint_baseline='h(phi) = q_start + phi * (q_end - q_start)'),
                     arrays=dict(native='native.npz', phase='phase.npz'), metadata='movements.csv',
                     sources=sources, code_sha256={str(path): hashlib.sha256(path.read_bytes()).hexdigest()
-                        for path in (Path(__file__), Path(preprocessing.__file__), Path(data_loading.__file__))})
+                        for path in (Path(__file__), Path(preprocessing.__file__), Path(randg.__file__),
+                                     Path(motion_datasets.__file__), Path(data_loading.__file__))})
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print(f'Saved {len(rows)} movements, {len(joint_names)} joints, {samples} phase samples to {output}')
     return output

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from riemannian.metric import Metric, christoffel_first_kind, norm, solve_metric_system
+from motion_primitives.riemannian.metric import Metric, christoffel_first_kind, norm, solve_metric_system
 
 
 def parallel_transport_increment(q_mid: np.ndarray, dq: np.ndarray, v: np.ndarray, G: Metric) -> np.ndarray:
