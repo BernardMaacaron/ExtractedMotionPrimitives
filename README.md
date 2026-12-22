@@ -196,9 +196,9 @@ notebooks create separate output directories and refuse to overwrite an existing
 same run name, collection and view in the corresponding analysis notebook. **2a** checks the Fourier
 shift convention and reproduces the saved pooled score; **2d** distinguishes solver convergence
 from agreement across independently seeded fits. Neither establishes equivalence to FADA-T.
-The current solver estimates continuous delays by least squares, not Appendix A.4 matching pursuit.
+The primary solver uses signed integer matching pursuit; the historical continuous-delay solver is retained only for comparison.
 
-## FADA algorithm comparison (in development)
+## FADA working method and validation
 
 Integer matching pursuit and historical continuous-delay LS share Fourier magnitude/phase code
 in `fada.py`, with distinct algorithm identifiers. The pursuit procedure follows Chiovetto et al.,
@@ -206,5 +206,9 @@ arXiv:1603.06879 (2016), pp. 12–14, and the framework in DOI 10.3389/fncom.202
 Signed norm-normalized selection, padding and discovery-only energy cutoff are explicit adaptations;
 exact FADA-T parity has not been established. Both variants accept identical explicit harmonic counts.
 Run 2a for synthetic recovery and 2b separately for each method using new run directories.
-Choose candidate K on validation; report test metrics after selection. Do not export integer-pursuit
-libraries until the circular shift gauge and crop energy have been checked.
+Choose candidate K on validation; report test metrics after selection. The extraction notebook records
+`export_window.csv` (shift and retained energy per primitive) and `summary.csv` (crop-only absolute
+and relative reconstruction RMSE by split). The exporter applies the same deterministic alignment and
+records these diagnostics in the library manifest. Inspect them before selecting a library; no arbitrary
+cutoff is imposed. See [issue #2](https://github.com/BernardMaacaron/ExtractedMotionPrimitives/issues/2)
+for the unavailable FADA-T source and exact reproduction limitation.

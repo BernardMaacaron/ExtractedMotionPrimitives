@@ -102,6 +102,63 @@ def reconstruct(library, coefficients, delays, omega):
     return np.einsum('lpf,pmf->lmf', coefficients[..., None] * phase, primitive)
 
 
+def align_primitive_window(spectrum, delays, n_time, pad):
+    """Choose the circular time origin that maximizes energy in the movement window.
+
+    spectrum: [primitive, joint, frequency]; delays: [..., primitive] in samples.
+    The opposite delay shift preserves the entire circular reconstruction.
+    Return aligned spectra, compensated delays, shifts, retained energy fractions.
+    This fixes a representation ambiguity for EMP export, not the fitting objective.
+    """
+    spectrum, delays = np.asarray(spectrum), np.asarray(delays)
+    if not 0 <= 2 * pad < n_time:
+        raise ValueError("Invalid padded movement window")
+    curves = np.fft.irfft(spectrum, n=n_time, axis=-1)
+    energy = np.sum(curves ** 2, axis=1)
+    total = energy.sum(axis=-1)
+    if np.any(total <= 0) or not np.isfinite(total).all():
+        raise ValueError("Cannot align zero-energy or non-finite primitives")
+    shifts = np.zeros(len(spectrum), dtype=int)
+    retained = np.empty(len(spectrum))
+    for p in range(len(spectrum)):
+        window_energy = np.array([
+            np.roll(energy[p], shift)[pad:n_time-pad].sum()
+            for shift in range(n_time)
+        ])
+        # Resolve numerical ties deterministically, preferring the smallest shift.
+        best = window_energy.max()
+        shifts[p] = np.flatnonzero(window_energy >= best - 1e-12 * total[p])[0]
+        retained[p] = window_energy[shifts[p]] / total[p]
+    omega = 2 * np.pi * np.arange(spectrum.shape[-1]) / n_time
+    aligned = spectrum * np.exp(-1j * shifts[:, None, None] * omega)
+    return aligned, (delays - shifts) % n_time, shifts, retained
+
+
+def crop_reconstruction_error(spectrum, coefficients, delays, n_time, pad):
+    """Per-trial SSE from dropping the aligned primitive tails, and reference energy.
+
+    Re-pad cropped curves with zeros, then reconstruct using the same weights and
+    compensated delays. Measure the difference inside the original movement window,
+    without refitting. Batching limits memory for large movement collections.
+    """
+    curves = np.fft.irfft(spectrum, n=n_time, axis=-1)
+    cropped = np.zeros_like(curves)
+    cropped[..., pad:n_time-pad] = curves[..., pad:n_time-pad]
+    cropped_hat = np.fft.rfft(cropped, axis=-1)
+    omega = 2 * np.pi * np.arange(spectrum.shape[-1]) / n_time
+    crop_omega = 2 * np.pi * np.arange(cropped_hat.shape[-1]) / n_time
+    error, energy = [], []
+    for start in range(0, len(coefficients), 128):
+        sl = slice(start, start + 128)
+        full = np.fft.irfft(reconstruct({"primitive_hat": spectrum}, coefficients[sl],
+                                       delays[sl], omega), n=n_time)[..., pad:n_time-pad]
+        cut = np.fft.irfft(reconstruct({"primitive_hat": cropped_hat}, coefficients[sl],
+                                      delays[sl], crop_omega), n=n_time)[..., pad:n_time-pad]
+        error.extend(np.sum((full - cut) ** 2, axis=(1, 2)))
+        energy.extend(np.sum(full ** 2, axis=(1, 2)))
+    return np.asarray(error), np.asarray(energy)
+
+
 def _stack_complex(z):
     return np.concatenate((z.real.ravel(), z.imag.ravel()))
 

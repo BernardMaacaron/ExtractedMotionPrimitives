@@ -10,3 +10,9 @@ metadata. Normalized phase alone is not elapsed time. The export must make its p
 explicit. ARC should not need to reconstruct spectra or import EMP.
 
 The existing fitted archives in the notebook results are research inputs, not registered ARC sources.
+
+FADA exports choose the circular time origin maximizing energy inside the unpadded movement window.
+The manifest records shifts, per-primitive retained energy, and per-split crop-only reconstruction
+RMSE (in native coordinates and relative to the uncropped reconstruction). A shift is compensated
+in each trial delay before measuring distortion. Inspect these values before selecting a library;
+there is no automatic scientific threshold. The original fitted archive is never modified.

@@ -1,0 +1,37 @@
+name: FADA numerical checks
+
+on:
+  push:
+    paths:
+      - 'src/motion_primitives/fada.py'
+      - 'scripts/export_fada.py'
+      - 'tests/test_fada*.py'
+      - 'notebooks/2 - FADA/2a_FADA_Validation.ipynb'
+      - '.github/workflows/fada-tests.yml'
+  pull_request:
+
+jobs:
+  numerical:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy scipy scikit-learn pytest matplotlib pandas tqdm
+      - name: Focused numerical tests
+        run: PYTHONPATH=src python -m pytest -q tests/test_fada.py tests/test_fada_export.py
+      - name: Synthetic validation
+        env:
+          PYTHONPATH: src
+          MPLBACKEND: Agg
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          notebook = json.loads(Path('notebooks/2 - FADA/2a_FADA_Validation.ipynb').read_text())
+          cell = notebook['cells'][2]
+          exec(''.join(cell['source']), {'display': print})
+          PY
